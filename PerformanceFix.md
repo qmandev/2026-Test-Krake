@@ -932,6 +932,25 @@ runs open-loop with no wheel-force feedforward.
 - [ ] Verify: log PathPlanner target vs actual pose on each auto; end-of-path error should
       drop; re-check PID (5/0/0) afterwards.
 
+## Fix 15 — `HeadToAngle` settles short and never finishes [SIM-OK + HW-TEST]
+
+**Problem (found by the Fix 12 sim validation; pre-existing):** with
+`DriveRequestType.OpenLoopVoltage` and heading P = 2, the open-loop wheel voltage near the
+target (~11.7 V per rad of heading error, from 0.486 m module radius and 12 V ↔ 3.79 m/s) drops
+below drive static friction (~0.2 V; SysId kS is also 0.2 V) at ~3.7°. The robot stalls a few
+degrees short, never reaches the 1.5° `isFinished` tolerance, and the command keeps running
+while RT / Y / X is held.
+
+**File:** `src/main/java/frc/robot/commands/vision/HeadToAngle.java`
+
+- [x] Switch the request to `DriveRequestType.Velocity` so the drive closed loop applies kS
+      (`TunerConstants.driveGains`) and small rotation commands still beat friction.
+- [x] Keep heading P = 2 (P = 4 measured as an optional speed-up, not applied — see log).
+- [x] Verify (sim): opt-in test check `F15` — heading within 1.5° and command finished, red and blue.
+- [ ] Verify (HW): hold RT/Y/X from a ~90° offset → robot settles and stick driving resumes;
+      watch for chatter around the target (kS dither) and for any change in translation feel
+      while the button is held (translation is now closed-loop during the command).
+
 ---
 
 ## Completion checklist
@@ -952,6 +971,7 @@ runs open-loop with no wheel-force feedforward.
 | 12 | HeadToAngle red-alliance translation | ◐ sim ✔, HW test pending |
 | 13 | DriveToPoseNew requires drivetrain | ◐ sim ✔, HW test pending |
 | 14 | PathPlanner feedforwards | ◐ sim neutral, HW test decides |
+| 15 | HeadToAngle settle shortfall | ◐ sim ✔, HW test pending |
 
 **Final regression pass after all merged:** `./gradlew build && ./gradlew test`, sim-boot
 every auto in the chooser without exceptions, then a full field run: every driver-2 binding,
@@ -974,8 +994,36 @@ from robot code; it does not exercise the behavior.
 | 12 | `HeadToAngle` red-alliance translation inverted | ◐ | ✔ 2026-12-19 | ✔ | ✔ A/B | ☐ |
 | 13 | `DriveToPoseNew` doesn't require drivetrain | ◐ | ✔ 2026-12-19 | ✔ | ✔ A/B | ☐ |
 | 14 | PathPlanner feedforwards discarded | ◐ | ✔ 2026-12-19 | ✔ | ~ neutral | ☐ |
+| 15 | `HeadToAngle` stalls short, never finishes | ◐ | ✔ 2026-12-19 | ✔ | ✔ A/B | ☐ |
 | — | `Rotation2d` zero error from 4 `.path` files | ☑ | ✔ 2026-12-19 | ✔ | boot ✔ (no errors) | n/a |
 | 1–10 | Original plan (see above) | ☐ | — | — | — | — |
+
+### 2026-12-19 — Fix 15: `HeadToAngle` settle shortfall
+
+**Root cause confirmed by measurement** (blue, 90° turn, heading error vs. time from the RT
+press, sim; drivetrain command shows whether `HeadToAngle` finished):
+
+| Config | t=1.1 s | t=1.6 s | t=2.1 s | t≥3.1 s | Finishes? |
+|--------|---------|---------|---------|---------|-----------|
+| OpenLoopVoltage, P=2 (before) | 11.5° | 6.1° | 4.5° | **3.90° — stalled** | never |
+| **Velocity, P=2 (applied)** | 9.3° | 2.8° | 1.35° | 1.35° | at **1.9 s** |
+| Velocity, P=4 (not applied) | 1.2° | — | — | 1.2° | at 1.1 s |
+| OpenLoopVoltage, P=4 (control) | — | — | 1.95° | — | never |
+
+- The open-loop stall point (3.9°) matches the friction estimate (~3.7°). Raising P alone does
+  not fix it (P=4 open-loop still stalls at 1.95°); closed-loop Velocity does.
+- **Applied:** `DriveRequestType.Velocity` only; heading P stays 2. P=4 would settle ~0.8 s
+  faster with no overshoot in sim (same P as `TurnToHub`) — a one-line follow-up if the drivers
+  want a snappier turn after the robot test.
+- **Side effect:** while RT / Y / X is held, stick translation is also closed-loop velocity
+  (the default drive stays open-loop). Check on the robot that it doesn't feel different.
+- **Test:** opt-in sim test gained check `F15` (heading within 1.5° and `HeadToAngle` no longer
+  owning the drivetrain 3.0 s after the press, red and blue); the Fix 12 heading INFO line was
+  replaced by it, and its settle window widened 2.1 → 3.0 s.
+- **Verified:** `./gradlew clean build` ✔; `./gradlew test -PsimTests` 2/2 runs all PASS
+  (F15 final error 1.34–1.39°).
+- Note: `TurnToHub` uses the same open-loop request type (P=4, D=0.1), so it likely has a smaller
+  (~2°) residual of the same kind. Not changed; check on the robot.
 
 ### 2026-12-19 — Opt-in sim regression test committed
 
@@ -1035,7 +1083,7 @@ the fixed code shown as run1 / run2):
 - Sim physics is idealized (no slip, nominal mass/MOI), so sim is **neutral** on Fix 14; the
   robot test decides. Rollback is one line (see Fix 14 entry).
 
-**Pre-existing issue found (not caused by Fix 12; identical before/after):** `HeadToAngle`
+**Pre-existing issue found (not caused by Fix 12; identical before/after) — fixed as Fix 15:** `HeadToAngle`
 settles ~5° short of its target on both alliances and so never reaches its 1.5° `isFinished`
 tolerance. Likely cause: heading P = 2 with no kS — near the target the commanded rotation is
 too small to overcome drive friction (sim friction 0.2 V). Check on the robot; if confirmed, raise

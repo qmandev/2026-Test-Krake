@@ -34,12 +34,12 @@ import frc.robot.subsystems.CommandSwerveDrivetrain;
 import frc.robot.subsystems.Vision;
 
 /**
- * Headless, real-time simulation check for PerformanceFix Fixes 11-14.
+ * Headless, real-time simulation check for PerformanceFix Fixes 11-15.
  *
  * <p>Boots the real Robot (Phoenix 6 swerve sim + PhotonVision VisionSystemSim), drives the
  * DS and driver-1 Xbox controller through DriverStationSim, and prints {@code RESULT} lines.
- * Fails if any Fix 11/12/13 check fails; Fix 14 (path tracking) and the HeadToAngle final
- * heading are reported for information only.
+ * Fails if any Fix 11/12/13/15 check fails; Fix 14 (path tracking) is reported for
+ * information only.
  *
  * <p><b>Opt-in</b> (tagged {@code sim}; excluded from {@code ./gradlew build}/{@code test}):
  * <pre>./gradlew test -PsimTests</pre>
@@ -168,17 +168,20 @@ public class SimFixesTest {
       // hold RT (HeadToAngle 90) + stick forward
       axis(3, 1.0); axis(1, -0.4); sleep(0.6); axis(1, 0);
       double dxRT = pose().getX() - start.getX();
-      sleep(1.5);
+      sleep(2.4); // P=2 finishes ~1.9 s after RT press in sim; 3.0 s total gives margin
       double heading = pose().getRotation().getDegrees();
+      // Still holding RT: HeadToAngle should have reached tolerance and finished by now.
+      String cmdHoldingRT = onRobot(() -> dt.getCurrentCommand() == null ? "none" : dt.getCurrentCommand().getClass().getSimpleName());
       axis(3, 0); sleep(0.3);
       double expectHeading = red ? -90 : 90;
       double hErr = Math.abs(Rotation2d.fromDegrees(heading).minus(Rotation2d.fromDegrees(expectHeading)).getDegrees());
       out("F12 %s defaultDrive stickForward dx=%+.2f m", tag, dxDefault);
       out("F12 %s holdRT stickForward dx=%+.2f m (expect same sign as default)", tag, dxRT);
-      // Info only: HeadToAngle settles ~5 deg short on both alliances (pre-existing heading-P
-      // issue, see PerformanceFix.md status log); not what Fix 12 changed.
-      out("F12 %s INFO holdRT finalHeading=%.1f deg (target %.0f, err %.1f)", tag, heading, expectHeading, hErr);
       check("F12 " + tag, Math.signum(dxDefault) == Math.signum(dxRT) && Math.abs(dxRT) > 0.1);
+      // Fix 15: HeadToAngle settles within its 1.5 deg tolerance and finishes (was ~5 deg short).
+      out("F15 %s holdRT 3.0s finalHeading=%.1f deg (target %.0f, err %.2f) drivetrainCommand=%s",
+          tag, heading, expectHeading, hErr, cmdHoldingRT);
+      check("F15 " + tag, hErr < 1.5 && !cmdHoldingRT.equals("HeadToAngle"));
     }
 
     // ---------------- Fix 13: DriveToPoseNew owns the drivetrain ----------------

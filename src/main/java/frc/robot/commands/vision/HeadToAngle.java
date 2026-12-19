@@ -49,7 +49,14 @@ public class HeadToAngle extends Command {
         this.drive = new SwerveRequest.FieldCentricFacingAngle()
                 .withDeadband(maxSpeed * 0.1)
                 .withRotationalDeadband(0)
-                .withDriveRequestType(DriveRequestType.OpenLoopVoltage)
+                // Closed-loop Velocity, not OpenLoopVoltage: near the target the heading P output is
+                // so small that the open-loop wheel voltage (~11.7 V/rad of error at P=2) falls below
+                // drive static friction (~0.2 V, = SysId kS) below ~3.7 deg, so the robot stalled short and
+                // never reached HEADING_TOLERANCE_DEG. Velocity mode applies the drive kS
+                // (TunerConstants.driveGains) so small rotation commands still overcome friction.
+                // Sim (P=2, 90 deg turn): open-loop stalled at 3.9 deg and never finished; Velocity
+                // reaches the tolerance and finishes ~1.9 s after the button press.
+                .withDriveRequestType(DriveRequestType.Velocity)
                 .withMaxAbsRotationalRate(RotationsPerSecond.of(0.75).in(RadiansPerSecond))
                 // OperatorPerspective so stick translation matches the default drive command on
                 // both alliances (BlueAlliance here inverted translation on red). In this mode
