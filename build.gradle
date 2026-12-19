@@ -76,8 +76,19 @@ dependencies {
 }
 
 test {
-    useJUnitPlatform()
+    // Real-time robot simulation checks (@Tag("sim"), src/test/java/frc/simcheck) are opt-in:
+    //   ./gradlew test -PsimTests
+    // They take ~75 s, so `./gradlew build` / `./gradlew test` skip them by default.
+    useJUnitPlatform {
+        if (!project.hasProperty('simTests')) {
+            excludeTags 'sim'
+        }
+    }
     systemProperty 'junit.jupiter.extensions.autodetection.enabled', 'true'
+    if (project.hasProperty('simTests')) {
+        outputs.upToDateWhen { false }  // always re-run when explicitly requested
+        testLogging { showStandardStreams = true }  // print the RESULT lines
+    }
 }
 
 // Simulation configuration (e.g. environment variables).

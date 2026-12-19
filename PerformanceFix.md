@@ -885,7 +885,7 @@ with no estimate overwrites an earlier valid one.
       reading unread results, so a loop with no new frames produces no measurement.
 - [x] In `updateEstimatedGlobalPose(...)`, keep the **latest non-empty** estimate across the
       result batch (and compute std devs for that one), instead of the last result's output.
-- [ ] Verify (sim): with `simulateJava`, drive in view of tags, then remove a camera from the
+- [x] Verify (sim): with `simulateJava`, drive in view of tags, then remove a camera from the
       `VisionSystemSim` / stop updating it → `Vision/<CAM>/Pose Estimation Available` goes
       false and the pose no longer gets pulled.
 - [ ] Verify (HW): unplug one camera mid-teleop while driving → pose stays smooth on odometry
@@ -903,7 +903,7 @@ operator-perspective. On red, translation is reversed while RT / Y / X is held.
 - [x] In `OperatorPerspective`, `TargetDirection` is relative to the operator's forward, so the
       `+180` for red must be removed: target = `degree` for both alliances. Compute
       `isFinished` against the field-frame heading (`degree` + operator forward).
-- [ ] Verify (sim): set alliance Red in the sim DS, hold RT and push stick forward → robot moves
+- [x] Verify (sim): set alliance Red in the sim DS, hold RT and push stick forward → robot moves
       away from the red driver station while rotating to the same field-relative heading as
       on blue mirrored.
 
@@ -916,7 +916,7 @@ command has no requirements, so the default drive command (and `TurnToHub`) run 
       `Commands.defer(() -> AutoBuilder.pathfindToPose(target.get(), CONSTRAINTS, 0.0), Set.of(drivetrain))`
       and keep the dashboard/`vision` side effects via `.beforeStarting/.finallyDo`.
 - [x] Update the 4 bindings in `RobotContainer` (LB/RB/POV-L/POV-R) to pass `drivetrain`.
-- [ ] Verify: while holding LB, `Scheduler` widget shows the drivetrain default command
+- [x] Verify: while holding LB, `Scheduler` widget shows the drivetrain default command
       **not** running; pressing A during pathfind interrupts it cleanly.
 
 ## Fix 14 — Use PathPlanner feedforwards [HW-TEST]
@@ -948,10 +948,10 @@ runs open-loop with no wheel-force feedforward.
 | 8 | Tunable shot constants | ☐ |
 | 9 | Shoot-on-the-move (stretch) | ☐ |
 | 10 | Hub-active tracker + rumble cue + bandwidth audit | ☐ |
-| 11 | Stop re-fusing stale vision poses | ◐ code done, HW test pending |
-| 12 | HeadToAngle red-alliance translation | ◐ code done, sim/HW test pending |
-| 13 | DriveToPoseNew requires drivetrain | ◐ code done, sim/HW test pending |
-| 14 | PathPlanner feedforwards | ◐ code done, HW test pending |
+| 11 | Stop re-fusing stale vision poses | ◐ sim ✔, HW test pending |
+| 12 | HeadToAngle red-alliance translation | ◐ sim ✔, HW test pending |
+| 13 | DriveToPoseNew requires drivetrain | ◐ sim ✔, HW test pending |
+| 14 | PathPlanner feedforwards | ◐ sim neutral, HW test decides |
 
 **Final regression pass after all merged:** `./gradlew build && ./gradlew test`, sim-boot
 every auto in the chooser without exceptions, then a full field run: every driver-2 binding,
@@ -970,12 +970,78 @@ from robot code; it does not exercise the behavior.
 
 | Fix | Bug | Status | Code | Build | Sim | Robot |
 |-----|-----|--------|------|-------|-----|-------|
-| 11 | Stale vision poses re-fused every loop | ◐ | ✔ 2026-12-19 | ✔ | ☐ | ☐ |
-| 12 | `HeadToAngle` red-alliance translation inverted | ◐ | ✔ 2026-12-19 | ✔ | ☐ | ☐ |
-| 13 | `DriveToPoseNew` doesn't require drivetrain | ◐ | ✔ 2026-12-19 | ✔ | boot ✔ | ☐ |
-| 14 | PathPlanner feedforwards discarded | ◐ | ✔ 2026-12-19 | ✔ | boot ✔ | ☐ |
+| 11 | Stale vision poses re-fused every loop | ◐ | ✔ 2026-12-19 | ✔ | ✔ A/B | ☐ |
+| 12 | `HeadToAngle` red-alliance translation inverted | ◐ | ✔ 2026-12-19 | ✔ | ✔ A/B | ☐ |
+| 13 | `DriveToPoseNew` doesn't require drivetrain | ◐ | ✔ 2026-12-19 | ✔ | ✔ A/B | ☐ |
+| 14 | PathPlanner feedforwards discarded | ◐ | ✔ 2026-12-19 | ✔ | ~ neutral | ☐ |
 | — | `Rotation2d` zero error from 4 `.path` files | ☑ | ✔ 2026-12-19 | ✔ | boot ✔ (no errors) | n/a |
 | 1–10 | Original plan (see above) | ☐ | — | — | — | — |
+
+### 2026-12-19 — Opt-in sim regression test committed
+
+- `src/test/java/frc/simcheck/SimFixesTest.java`, tagged `@Tag("sim")`. **Run with**
+  `./gradlew test -PsimTests` (~60–75 s real time; close any `simulateJava`/sim GUI first —
+  they share the NetworkTables ports). `./gradlew build` / `./gradlew test` exclude it
+  (`build.gradle` `test { useJUnitPlatform { excludeTags 'sim' } }` unless `-PsimTests`).
+- **Fails the build** if a Fix 11, 12 (red/blue) or 13 check fails. Fix 14 path-tracking errors
+  and the `HeadToAngle` final heading are printed as `RESULT … INFO` lines only.
+- Change from the first validation run: the Fix 11 camera-availability checks now sample a 1 s
+  window (the per-camera flag is true only on loops that receive a new frame, so a single
+  instant was flaky — one opt-in run failed on that precondition alone).
+- Verified: default `./gradlew clean build` runs 0 tests (6 s). `-PsimTests` on the fixed code:
+  2/2 runs PASS. Same test on pre-fix `f617070`: fails exactly `[F11, F12 RED, F13]` — it
+  catches each regression.
+- To get an A/B baseline against an older commit:
+  `git worktree add --detach /tmp/base <commit>`, copy the test file in, and run
+  `./gradlew test --tests frc.simcheck.SimFixesTest -i` there.
+
+### 2026-12-19 — Simulation validation of Fixes 11–14 (A/B vs. pre-fix `f617070`)
+
+**Method:** a temporary headless JUnit harness booted the real `Robot` (all subsystems, Phoenix 6
+swerve sim, PhotonVision `VisionSystemSim`), drove the DS and driver-1 Xbox controller through
+`DriverStationSim` in real time, and measured pose / scheduled commands. The identical test ran
+on the fixed code (`f2f55c3`, twice) and on the pre-fix commit `f617070` (baseline, in a
+temporary git worktree). The harness is now committed as an **opt-in** test — see the next
+entry above.
+
+| Fix | Check | Pre-fix `f617070` | Fixed `f2f55c3` | Result |
+|-----|-------|-------------------|-----------------|--------|
+| 11 | Camera estimate reported 1 s after all sim cameras removed | `true` (stale) | `false` | ✔ |
+| 11 | Pose reset 2 m away after cameras removed; drift after 2 s | **2.11 m** — yanked back to the last vision pose | **0.000 m** | ✔ |
+| 12 | Red: stick forward, default drive → dx | −0.87 m | −0.87 m | — |
+| 12 | Red: stick forward **holding RT** → dx | **+0.82 m (inverted)** | −0.82 m | ✔ |
+| 12 | Blue: holding RT → dx (regression check) | +0.82 m | +0.81 m | ✔ unchanged |
+| 12 | Final field heading holding RT (target red −90°, blue 90°) | −95.1° / 84.8° | −95.1° / 85.0° | unchanged (see note) |
+| 13 | Drivetrain's command while LB held | `RunCommand` (default drive), default **scheduled** | `DriveToPoseNew`, default not scheduled | ✔ |
+| 13 | Distance to left trench pose, 0 → 2.6 s | 4.23 → 0.95 m | 4.23 → 0.94 m | — |
+| 13 | Press A while LB held | `TurnToHub` runs **alongside** DriveToPoseNew | DriveToPoseNew interrupted, `TurnToHub` owns drivetrain | ✔ |
+
+**Fix 14 path tracking** (blue, autonomous mode, PathPlanner target-pose vs. actual; two runs of
+the fixed code shown as run1 / run2):
+
+| Path | Mean err pre-fix | Mean err fixed | Max err pre-fix | Max err fixed | End err pre-fix | End err fixed |
+|------|------|------|------|------|------|------|
+| CenterBack | 0.013 m | 0.005 / 0.005 | 0.028 | 0.014 / 0.013 | 0.007 | 0.003 / 0.004 |
+| LeftDepotToShoot | 0.015 | 0.010 / 0.009 | 0.072 | 0.070 / 0.070 | 0.005 | 0.003 / 0.010 |
+| LeftNeutralSecond | 0.021 | 0.022 / 0.014 | **0.084** | **0.161 / 0.163** | 0.007 | 0.005 / 0.005 |
+| RightNeutralSecondShoot | 0.017 | 0.018 / 0.012 | 0.048 | 0.054 / 0.040 | 0.008 | 0.004 / 0.003 |
+
+- Mean and end-of-path error are equal or lower with feedforwards; end error is a few mm either
+  way (within run-to-run jitter).
+- **Watch item:** peak error on `LeftNeutralSecond` roughly doubles (0.08 → 0.16 m), repeatably.
+  That path has a fast 0°→90° rotation target (pos 2.0 → 2.25) mid-path. Check this section
+  first on the robot; if it shows up there, lower that rotation's rate or re-tune the
+  PathPlanner rotation PID.
+- Sim physics is idealized (no slip, nominal mass/MOI), so sim is **neutral** on Fix 14; the
+  robot test decides. Rollback is one line (see Fix 14 entry).
+
+**Pre-existing issue found (not caused by Fix 12; identical before/after):** `HeadToAngle`
+settles ~5° short of its target on both alliances and so never reaches its 1.5° `isFinished`
+tolerance. Likely cause: heading P = 2 with no kS — near the target the commanded rotation is
+too small to overcome drive friction (sim friction 0.2 V). Check on the robot; if confirmed, raise
+P or add a minimum output.
+
+**Still pending:** all four fixes on the real robot (checks listed in each Fix section).
 
 ### 2026-12-19 — Path data fix: `Rotation2d` zero error at startup
 
