@@ -60,6 +60,15 @@ public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Su
         // .withDriveRequestType(DriveRequestType.Velocity)
         // .withSteerRequestType(SteerRequestType.Position);
 
+    /*
+     * Path-following request (PathPlanner auto + on-the-fly pathfinding). Separate from
+     * autoRequest so Shuffle/stop keep their open-loop behavior. Closed-loop Velocity is
+     * required for the wheel-force feedforwards to be used (OpenLoopVoltage ignores them);
+     * drive gains come from TunerConstants.driveGains.
+     */
+    private final SwerveRequest.ApplyRobotSpeeds m_pathApplyRobotSpeeds = new SwerveRequest.ApplyRobotSpeeds()
+        .withDriveRequestType(DriveRequestType.Velocity);
+
     
     /* Swerve requests to apply during SysId characterization */
     private final SwerveRequest.SysIdSwerveTranslation m_translationCharacterization = new SwerveRequest.SysIdSwerveTranslation();
@@ -392,7 +401,12 @@ public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Su
             this::getPose, // Robot pose supplier
             this::resetPose, // Method to reset odometry (will be called if your auto has a starting pose)
             this::getRobotRelativeSpeeds, // ChassisSpeeds supplier. MUST BE ROBOT RELATIVE
-            (speeds, feedforwards) -> driveRobotRelative(speeds),
+            // Apply PathPlanner's per-module wheel-force feedforwards (previously discarded)
+            (speeds, feedforwards) -> setControl(
+                m_pathApplyRobotSpeeds.withSpeeds(speeds)
+                    .withWheelForceFeedforwardsX(feedforwards.robotRelativeForcesXNewtons())
+                    .withWheelForceFeedforwardsY(feedforwards.robotRelativeForcesYNewtons())
+            ),
             new PPHolonomicDriveController( // PPHolonomicController is the built in path following controller for holonomic drive trains
                     new PIDConstants(5.0, 0.0, 0.0), // Translation PID constants
                     new PIDConstants(5.0, 0.0, 0.0) // Rotation PID constants

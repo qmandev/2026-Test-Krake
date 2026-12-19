@@ -185,10 +185,10 @@ public class RobotContainer {
             MaxAngularRate)
         );
 
-        firstDriver.leftBumper().whileTrue(new DriveToPoseNew(vision, () -> TagUtil.getLeftTrenchPose()));
-        firstDriver.rightBumper().whileTrue(new DriveToPoseNew(vision, () -> TagUtil.getRightTrenchPose()));
-        firstDriver.povLeft().whileTrue(new DriveToPoseNew(vision, () -> TagUtil.getLeftTrenchNeutralPose()));
-        firstDriver.povRight().whileTrue(new DriveToPoseNew(vision, () -> TagUtil.getRightTrenchNeutralPose()));
+        firstDriver.leftBumper().whileTrue(new DriveToPoseNew(drivetrain, vision, () -> TagUtil.getLeftTrenchPose()));
+        firstDriver.rightBumper().whileTrue(new DriveToPoseNew(drivetrain, vision, () -> TagUtil.getRightTrenchPose()));
+        firstDriver.povLeft().whileTrue(new DriveToPoseNew(drivetrain, vision, () -> TagUtil.getLeftTrenchNeutralPose()));
+        firstDriver.povRight().whileTrue(new DriveToPoseNew(drivetrain, vision, () -> TagUtil.getRightTrenchNeutralPose()));
         firstDriver.povUp().onTrue(new Shuffle(drivetrain));
         
        

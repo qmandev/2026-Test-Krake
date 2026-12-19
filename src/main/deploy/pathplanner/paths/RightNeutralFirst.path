@@ -124,10 +124,6 @@
     {
       "waypointRelativePos": 5.0,
       "rotationDegrees": -0.0
-    },
-    {
-      "waypointRelativePos": 6.0,
-      "rotationDegrees": 40.0
     }
   ],
   "constraintZones": [

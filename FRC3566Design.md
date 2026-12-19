@@ -537,6 +537,45 @@ The detailed, step-by-step remediation plan for items 1–9 lives in **`Performa
 | 8 | NT-tunable shot constants | Low | Faster pit iteration |
 | 9 | ShotCalculator integration (shoot-on-the-move) | High | Largest ceiling raise; needs 1–8 first |
 
+### 7.7 Addendum — second-pass review (2026-12-19, against `f617070`)
+
+A second full read of the code found four defects not covered by 7.1–7.5. None were fixed
+by the commits after `84b56a0` (those were doc-only). Remediation: `PerformanceFix.md`
+Fixes 11–14; status is tracked in its **Bug-fix status log**.
+
+16. 🔴 **Stale vision poses re-fused every loop** (`Vision.java` `Cameras.getEstimatedGlobalPose`
+    / `updateEstimatedGlobalPose`). When a camera has no unread results the method returns
+    the *cached* `estimatedRobotPose`, so `updatePoseEstimation` calls `addVisionMeasurement`
+    with the same old pose + timestamp every 20 ms. A camera that stops publishing
+    (unplugged, coprocessor reboot, network drop) keeps dragging the pose toward its last
+    estimate; once >3.5 m away the shared lost-counter eventually lets it through and the
+    pose snaps back. Also, within one loop, a trailing result with no estimate overwrites
+    an earlier valid estimate. Breaks everything pose-based (`TurnToHub`, `AutoPower`,
+    `DriveToPoseNew`). → Fix 11.
+17. 🔴 **`HeadToAngle` inverts translation on red alliance** — the request uses
+    `ForwardPerspectiveValue.BlueAlliance` while the stick suppliers are operator-perspective
+    (same as the default drive). On red, holding RT / Y / X reverses the driver's
+    translation; releasing hands back to the default command and direction flips again.
+    → Fix 12.
+18. 🟠 **`DriveToPoseNew` never claims the drivetrain** — it hand-drives an inner
+    `pathfindToPose` command (`initialize/execute/end`) without `addRequirements`. The inner
+    command is never scheduled, so its requirements never apply: the default drive command
+    keeps issuing requests in parallel (path wins only by scheduler ordering) and
+    `TurnToHub` (A) can run simultaneously. The source comment claiming requirements
+    "would cause a conflict" is wrong. → Fix 13.
+19. 🟠 **PathPlanner feedforwards discarded** — `CommandSwerveDrivetrain.configureAuto` uses
+    `(speeds, feedforwards) -> driveRobotRelative(speeds)` with an open-loop
+    `ApplyRobotSpeeds`. CTRE's template applies `withWheelForceFeedforwardsX/Y` and
+    closed-loop velocity; adopting it tightens path tracking at shooting stops. → Fix 14.
+
+Minor (no dedicated fix): `Shuffle` phases are asymmetric (0.75/1.25) → ~0.25 m net forward
+per press; driver-1 LT feed command doesn't require `shooter` so driver-2 A-cancel can't stop
+it; `Shooter.getAutoPower` has no lower clamp (`log(0)` → −∞); `__pycache__/*.pyc` committed.
+
+Verified OK in the same pass: every NamedCommand / EventTrigger used by the 11 autos is
+registered; all referenced paths exist; all autos `resetOdom`; vision timestamps are converted
+with `fpgaToCurrentTime`; `TurnToHub`'s red-alliance heading math is correct.
+
 ---
 
 ## 8. Development Platform Analysis

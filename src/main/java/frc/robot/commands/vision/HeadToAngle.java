@@ -6,7 +6,6 @@ import com.ctre.phoenix6.swerve.SwerveModule.DriveRequestType;
 import com.ctre.phoenix6.swerve.SwerveRequest;
 
 import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj2.command.Command;
 import frc.robot.subsystems.CommandSwerveDrivetrain;
 import static edu.wpi.first.units.Units.MetersPerSecond;
@@ -14,8 +13,9 @@ import static edu.wpi.first.units.Units.RadiansPerSecond;
 import static edu.wpi.first.units.Units.RotationsPerSecond;
 
 /**
- * Snaps the robot to face forward (0° for blue alliance, 180° for red alliance
- * in blue-alliance field coordinates) while allowing full driver translation.
+ * Snaps the robot to {@code degree} relative to the driver's forward direction
+ * (operator perspective: 0° = away from your own driver station on either alliance)
+ * while allowing full driver translation in the same perspective as the default drive.
  *
  * Finishes as soon as the heading error drops below {@link #HEADING_TOLERANCE_DEG},
  * at which point the drivetrain's default drive command naturally takes over.
@@ -31,7 +31,8 @@ public class HeadToAngle extends Command {
 
     private final SwerveRequest.FieldCentricFacingAngle drive;
 
-    private Rotation2d targetHeading;
+    /** Target heading relative to the operator's forward (what the request consumes). */
+    private final Rotation2d operatorRelativeHeading;
 
     private double degree;
 
@@ -42,6 +43,7 @@ public class HeadToAngle extends Command {
         this.velocityX = velocityX;
         this.velocityY = velocityY;
         this.degree = degree;
+        this.operatorRelativeHeading = Rotation2d.fromDegrees(degree);
 
 
         this.drive = new SwerveRequest.FieldCentricFacingAngle()
@@ -49,7 +51,10 @@ public class HeadToAngle extends Command {
                 .withRotationalDeadband(0)
                 .withDriveRequestType(DriveRequestType.OpenLoopVoltage)
                 .withMaxAbsRotationalRate(RotationsPerSecond.of(0.75).in(RadiansPerSecond))
-                .withForwardPerspective(SwerveRequest.ForwardPerspectiveValue.BlueAlliance);
+                // OperatorPerspective so stick translation matches the default drive command on
+                // both alliances (BlueAlliance here inverted translation on red). In this mode
+                // Phoenix rotates TargetDirection by the operator forward direction internally.
+                .withForwardPerspective(SwerveRequest.ForwardPerspectiveValue.OperatorPerspective);
 
         drive.HeadingController.setPID(2, 0.0, 0.0);
         drive.HeadingController.enableContinuousInput(-Math.PI, Math.PI);
@@ -59,11 +64,8 @@ public class HeadToAngle extends Command {
 
     @Override
     public void initialize() {
-        boolean isBlue = DriverStation.getAlliance()
-                .orElse(DriverStation.Alliance.Blue) == DriverStation.Alliance.Blue;
-
-        // 0° = away from blue driver station (toward red side), 180° = red alliance equivalent
-        targetHeading = isBlue ? Rotation2d.fromDegrees(degree) : Rotation2d.fromDegrees(degree+180);
+        // No alliance flip needed: with OperatorPerspective the request applies the
+        // operator forward direction (0° blue, 180° red) to TargetDirection itself.
     }
 
     @Override
@@ -71,14 +73,16 @@ public class HeadToAngle extends Command {
         drivetrain.setControl(
             drive.withVelocityX(velocityX.getAsDouble())
                  .withVelocityY(velocityY.getAsDouble())
-                 .withTargetDirection(targetHeading)
+                 .withTargetDirection(operatorRelativeHeading)
         );
     }
 
     @Override
     public boolean isFinished() {
+        // Compare in the field (blue-origin) frame, matching what the request actually targets.
+        Rotation2d fieldTarget = operatorRelativeHeading.rotateBy(drivetrain.getOperatorForwardDirection());
         double errorDeg = Math.abs(
-            targetHeading.minus(drivetrain.getState().Pose.getRotation()).getDegrees()
+            fieldTarget.minus(drivetrain.getState().Pose.getRotation()).getDegrees()
         );
         return errorDeg < HEADING_TOLERANCE_DEG;
     }

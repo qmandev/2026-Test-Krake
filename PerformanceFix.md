@@ -867,6 +867,73 @@ must remember the alternation themselves.
 
 ---
 
+## Second-pass fixes (added 2026-12-19, see `FRC3566Design.md` §7.7)
+
+Found in a second review against `f617070`. Independent of Fixes 1–10 and can be done
+first; 11 and 12 are small, high-impact, and recommended **before** Fix 1.
+
+## Fix 11 — Stop re-fusing stale vision poses [SIM-OK + HW-TEST]
+
+**Problem:** `Vision.Cameras.getEstimatedGlobalPose()` returns the cached
+`estimatedRobotPose` when there are no unread results, so the same old measurement is
+added to the Kalman filter every loop. Inside `updateEstimatedGlobalPose`, a trailing result
+with no estimate overwrites an earlier valid one.
+
+**File:** `src/main/java/frc/robot/subsystems/Vision.java`
+
+- [x] In `getEstimatedGlobalPose(...)`, reset `estimatedRobotPose = Optional.empty()` before
+      reading unread results, so a loop with no new frames produces no measurement.
+- [x] In `updateEstimatedGlobalPose(...)`, keep the **latest non-empty** estimate across the
+      result batch (and compute std devs for that one), instead of the last result's output.
+- [ ] Verify (sim): with `simulateJava`, drive in view of tags, then remove a camera from the
+      `VisionSystemSim` / stop updating it → `Vision/<CAM>/Pose Estimation Available` goes
+      false and the pose no longer gets pulled.
+- [ ] Verify (HW): unplug one camera mid-teleop while driving → pose stays smooth on odometry
+      + remaining cameras.
+
+## Fix 12 — `HeadToAngle` red-alliance translation inversion [SIM-OK + HW-TEST]
+
+**Problem:** request uses `ForwardPerspectiveValue.BlueAlliance` but stick inputs are
+operator-perspective. On red, translation is reversed while RT / Y / X is held.
+
+**File:** `src/main/java/frc/robot/commands/vision/HeadToAngle.java`
+
+- [x] Switch to `ForwardPerspectiveValue.OperatorPerspective` (matches the default drive and
+      `TurnToHub`).
+- [x] In `OperatorPerspective`, `TargetDirection` is relative to the operator's forward, so the
+      `+180` for red must be removed: target = `degree` for both alliances. Compute
+      `isFinished` against the field-frame heading (`degree` + operator forward).
+- [ ] Verify (sim): set alliance Red in the sim DS, hold RT and push stick forward → robot moves
+      away from the red driver station while rotating to the same field-relative heading as
+      on blue mirrored.
+
+## Fix 13 — `DriveToPoseNew` must require the drivetrain [SIM-OK + HW-TEST]
+
+**Problem:** inner pathfinding command is driven manually and never scheduled; the outer
+command has no requirements, so the default drive command (and `TurnToHub`) run alongside it.
+
+- [x] Replace the class body (or the bindings) with
+      `Commands.defer(() -> AutoBuilder.pathfindToPose(target.get(), CONSTRAINTS, 0.0), Set.of(drivetrain))`
+      and keep the dashboard/`vision` side effects via `.beforeStarting/.finallyDo`.
+- [x] Update the 4 bindings in `RobotContainer` (LB/RB/POV-L/POV-R) to pass `drivetrain`.
+- [ ] Verify: while holding LB, `Scheduler` widget shows the drivetrain default command
+      **not** running; pressing A during pathfind interrupts it cleanly.
+
+## Fix 14 — Use PathPlanner feedforwards [HW-TEST]
+
+**Problem:** `CommandSwerveDrivetrain.configureAuto` discards `feedforwards`; `ApplyRobotSpeeds`
+runs open-loop with no wheel-force feedforward.
+
+- [x] Use CTRE's template: `ApplyRobotSpeeds().withSpeeds(speeds)
+      .withWheelForceFeedforwardsX(ff.robotRelativeForcesXNewtons())
+      .withWheelForceFeedforwardsY(ff.robotRelativeForcesYNewtons())`, with
+      `DriveRequestType.Velocity`.
+- [x] Keep `driveRobotRelative/stop` (used by `Shuffle`) on a separate request object.
+- [ ] Verify: log PathPlanner target vs actual pose on each auto; end-of-path error should
+      drop; re-check PID (5/0/0) afterwards.
+
+---
+
 ## Completion checklist
 
 | Fix | Description | Status |
@@ -881,7 +948,126 @@ must remember the alternation themselves.
 | 8 | Tunable shot constants | ☐ |
 | 9 | Shoot-on-the-move (stretch) | ☐ |
 | 10 | Hub-active tracker + rumble cue + bandwidth audit | ☐ |
+| 11 | Stop re-fusing stale vision poses | ◐ code done, HW test pending |
+| 12 | HeadToAngle red-alliance translation | ◐ code done, sim/HW test pending |
+| 13 | DriveToPoseNew requires drivetrain | ◐ code done, sim/HW test pending |
+| 14 | PathPlanner feedforwards | ◐ code done, HW test pending |
 
 **Final regression pass after all merged:** `./gradlew build && ./gradlew test`, sim-boot
 every auto in the chooser without exceptions, then a full field run: every driver-2 binding,
 every driver-1 binding, one full auto per starting position.
+
+---
+
+## Bug-fix status log
+
+Running record of every fix attempt: what changed, how it was verified, and what is still
+open. Newest entry first. Status key: ☐ not started · ◐ code done, validation pending ·
+☑ validated on robot · ✖ reverted. "boot ✔" = `simulateJava` starts with no exceptions
+from robot code; it does not exercise the behavior.
+
+### Status summary
+
+| Fix | Bug | Status | Code | Build | Sim | Robot |
+|-----|-----|--------|------|-------|-----|-------|
+| 11 | Stale vision poses re-fused every loop | ◐ | ✔ 2026-12-19 | ✔ | ☐ | ☐ |
+| 12 | `HeadToAngle` red-alliance translation inverted | ◐ | ✔ 2026-12-19 | ✔ | ☐ | ☐ |
+| 13 | `DriveToPoseNew` doesn't require drivetrain | ◐ | ✔ 2026-12-19 | ✔ | boot ✔ | ☐ |
+| 14 | PathPlanner feedforwards discarded | ◐ | ✔ 2026-12-19 | ✔ | boot ✔ | ☐ |
+| — | `Rotation2d` zero error from 4 `.path` files | ☑ | ✔ 2026-12-19 | ✔ | boot ✔ (no errors) | n/a |
+| 1–10 | Original plan (see above) | ☐ | — | — | — | — |
+
+### 2026-12-19 — Path data fix: `Rotation2d` zero error at startup
+
+- **Symptom:** every robot boot (sim and real) logged `x and y components of Rotation2d are
+  zero` from `PathPlannerTrajectory.cosineInterpolate` while `AutoBuilder.buildAutoChooser()`
+  built the autos.
+- **Root cause:** four paths had a rotation target placed exactly on the path's final point
+  (`waypointRelativePos` = waypoint count − 1), where the goal end state already sits.
+  PathPlanner interpolates between those two at zero distance → 0/0 = NaN → invalid
+  `Rotation2d` (WPILib substitutes 0°, so the trajectory heading near the end was briefly wrong).
+- **Identified by** a temporary JUnit probe that loaded every `.path` via
+  `PathPlannerPath.getIdealTrajectory()` with a hooked `MathSharedStore` error reporter. Exactly
+  these four failed; the other nine were clean:
+
+  | Path | Removed rotation target | Goal end rotation (unchanged) |
+  |------|-------------------------|-------------------------------|
+  | `LeftBack` | pos 1.0, −30° | −30° |
+  | `RightBack` | pos 1.0, 27° | 27° |
+  | `LeftNeutralFirst` | pos 6.0, −40° | −40° |
+  | `RightNeutralFirst` | pos 6.0, 40° | 40° |
+
+- **Fix:** removed only those redundant end targets (each duplicated the goal end rotation, so
+  intended motion is unchanged). No other bytes of the `.path` files changed.
+- **Verified:** probe re-run → 0 errors; `simulateJava` boot log has no errors or exceptions.
+  Temporary probe test deleted afterwards.
+- **Authoring rule for the team:** in the PathPlanner GUI, don't add a rotation target at the
+  very end of a path — set the end heading with the goal end state instead. Applies to any
+  `FLIPPED_*` paths regenerated by `flip_paths.py` as well.
+
+### 2026-12-19 — Fixes 13 & 14 (branch `dcmp-beta-ma`)
+
+**Fix 13 — `DriveToPoseNew.java`, `RobotContainer.java`**
+- `DriveToPoseNew` is now a `WrapperCommand` around
+  `Commands.defer(() -> AutoBuilder.pathfindToPose(target, CONSTRAINTS, 0), Set.of(drivetrain))`.
+  The path is still built fresh at each button press; the command now **requires the
+  drivetrain**, so the default drive command is suspended while it runs and `TurnToHub` (A)
+  interrupts it instead of running alongside.
+- Constructor gained a `drivetrain` parameter; the 4 bindings (LB / RB / POV-L / POV-R) updated.
+  Dashboard keys (`DriveToPoseNew/Target Pose`, `/Running`) and the
+  `vision.setPoseEstimationEnabled(true)` on end are unchanged.
+- Verified: `./gradlew build` ✔; `simulateJava` boots with no exceptions from robot code.
+  **Pending:** in sim, hold LB → Scheduler shows `DriveToPoseNew` only (no default drive);
+  press A mid-path → it ends with `Interrupted=true`. Then on the robot.
+
+**Fix 14 — `CommandSwerveDrivetrain.java`**
+- New `m_pathApplyRobotSpeeds` request with `DriveRequestType.Velocity` (the
+  `ApplyRobotSpeeds` default is `OpenLoopVoltage`, which ignores wheel-force feedforwards —
+  confirmed from the Phoenix6 26.1.1 class defaults). The AutoBuilder output now passes
+  `feedforwards.robotRelativeForcesX/YNewtons()`.
+- Drive closed loop uses `TunerConstants.driveGains` (kP 0.1425, kS 0.2, kV 0.12, kA 0.003);
+  these are applied by the swerve API in code, not from flash.
+- `driveRobotRelative()` / `stop()` (used by `Shuffle`) keep the original open-loop request.
+- Affects **all autos and `DriveToPoseNew`** — this changes path-following feel.
+- Verified: `./gradlew build` ✔; sim boot ✔. **Pending (HW, before competition):** run each
+  auto, compare PathPlanner target vs. actual pose (end-of-path error should drop); watch for
+  oscillation/overshoot at path ends and re-tune translation/rotation PID (5/0/0) if needed.
+  Rollback = revert the AutoBuilder output lambda to `driveRobotRelative(speeds)`.
+
+**Noted during sim boot (pre-existing, not caused by these fixes):** PathPlanner logged
+`x and y components of Rotation2d are zero` at startup — root-caused and fixed, see the
+"Path data fix" entry above.
+
+### 2026-12-19 — Fixes 11 & 12 (branch `dcmp-beta-ma`, base `f617070`)
+
+**Build environment set up first** (dev Mac is Intel x86_64, macOS 15.7 — not the M2 in
+`FRC3566Design.md` §8):
+- No JDK was installed, so `./gradlew` failed ("Unable to locate a Java Runtime").
+- Installed **OpenJDK 17.0.19** with `brew install openjdk@17` (headless alternative to the
+  WPILib installer's bundled JDK; GradleRIO only needs a Java 17 to run).
+- `JAVA_HOME` exported in `~/.bash_profile`; `org.gradle.java.home` set in
+  `~/.gradle/gradle.properties` so `./gradlew` uses JDK 17 from any terminal/IDE.
+- Gradle pulled WPILib 2026.2.1, Phoenix6 26.1.1, PathPlannerLib, photonlib on first build.
+- Baseline `./gradlew build` on unmodified code: **SUCCESSFUL** (4 pre-existing photonlib
+  deprecation warnings in `Vision.java`).
+- Not installed: the WPILib GUI installer (VS Code + Glass/AdvantageScope/etc.) — needs a
+  manual run of the `.dmg`; not required to build, test, simulate, or deploy.
+
+**Fix 11 — `Vision.java`**
+- `Cameras.getEstimatedGlobalPose()`: clears `estimatedRobotPose` before each read, so a loop
+  with no new frames returns empty instead of re-fusing the previous pose.
+- `Cameras.updateEstimatedGlobalPose()`: keeps the newest *non-empty* estimate across the
+  batch of unread results, and computes std devs once for that estimate (previously std devs
+  were overwritten per frame and could describe a different frame).
+- Verified: `./gradlew build` ✔. **Pending:** sim check (camera removed → no more pull) and
+  robot check (unplug a camera mid-teleop).
+
+**Fix 12 — `HeadToAngle.java`**
+- `ForwardPerspectiveValue.BlueAlliance` → `OperatorPerspective`; removed the manual
+  `+180°` red flip (Phoenix applies the operator forward to `TargetDirection` in this mode —
+  confirmed by disassembling `SwerveRequest$FieldCentricFacingAngle.apply` in Phoenix6 26.1.1).
+- `isFinished()` now compares against `target.rotateBy(drivetrain.getOperatorForwardDirection())`.
+- Resulting field heading is unchanged on both alliances (blue: `degree`; red: `degree+180`);
+  only the red-alliance stick translation changes (now matches the default drive).
+- Verified: `./gradlew build` ✔. **Pending:** sim with DS alliance = Red (hold RT, push
+  forward → robot moves away from red DS) and the same check on the robot.

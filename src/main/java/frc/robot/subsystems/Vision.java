@@ -642,6 +642,9 @@ public class Vision extends SubsystemBase {
      */
     public Optional<EstimatedRobotPose> getEstimatedGlobalPose(Rotation2d currentHeading) {
       updateUnreadResults();
+      // Clear the previous estimate: with no new frames this loop we must return empty,
+      // otherwise the same stale pose/timestamp is re-fused into the Kalman filter every loop.
+      estimatedRobotPose = Optional.empty();
       if (!resultsList.isEmpty()) {
         updateEstimatedGlobalPose(currentHeading);
       }
@@ -704,15 +707,22 @@ public class Vision extends SubsystemBase {
      *         estimation.
      */
     private void updateEstimatedGlobalPose(Rotation2d currentHeading) {
-      Optional<EstimatedRobotPose> visionEst = Optional.empty();
+      Optional<EstimatedRobotPose> latestEst = Optional.empty();
+      List<PhotonTrackedTarget> latestTargets = List.of();
       SmartDashboard.putNumber("Vision/Heading For Pose Estimation (deg)", currentHeading.getDegrees());
       for (var change : resultsList) {
         poseEstimator.addHeadingData(change.getTimestampSeconds(), currentHeading);
-        visionEst = poseEstimator.update(change); // Uses MULTI_TAG_PNP_ON_COPROCESSOR, falls back to PNP_DISTANCE_TRIG_SOLVE
-        updateEstimationStdDevs(visionEst, change.getTargets());
+        var est = poseEstimator.update(change); // Uses MULTI_TAG_PNP_ON_COPROCESSOR, falls back to LOWEST_AMBIGUITY
+        // Keep the newest non-empty estimate; a later frame with no tags must not discard it.
+        if (est.isPresent()
+            && (latestEst.isEmpty() || est.get().timestampSeconds >= latestEst.get().timestampSeconds)) {
+          latestEst = est;
+          latestTargets = change.getTargets();
+        }
       }
-      // System.out.println("Localization estimation: " + visionEst.map(e -> e.estimatedPose.toPose2d()));
-      estimatedRobotPose = visionEst;
+      // Std devs must describe the estimate we actually return.
+      updateEstimationStdDevs(latestEst, latestTargets);
+      estimatedRobotPose = latestEst;
     }
 
     /**

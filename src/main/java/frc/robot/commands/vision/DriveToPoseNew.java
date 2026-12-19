@@ -1,5 +1,6 @@
 package frc.robot.commands.vision;
 
+import java.util.Set;
 import java.util.function.Supplier;
 
 import com.pathplanner.lib.auto.AutoBuilder;
@@ -9,6 +10,9 @@ import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.util.Units;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.Command;
+import edu.wpi.first.wpilibj2.command.Commands;
+import edu.wpi.first.wpilibj2.command.WrapperCommand;
+import frc.robot.subsystems.CommandSwerveDrivetrain;
 import frc.robot.subsystems.Vision;
 
 /**
@@ -19,11 +23,14 @@ import frc.robot.subsystems.Vision;
  * current position to the target pose, then follows it with the holonomic
  * drive controller configured in {@link frc.robot.subsystems.CommandSwerveDrivetrain#configureAuto}.
  *
- * Vision pose estimation is disabled for the duration of this command to
- * prevent the Kalman filter from fighting the path follower's odometry updates,
- * and re-enabled when the command ends (normally or interrupted).
+ * The pathfinding command is built fresh each time this command starts (via
+ * {@link Commands#defer}), so the target supplier is evaluated at button press.
+ * This command <b>requires the drivetrain</b>: while it runs, the default drive
+ * command is suspended and any other drivetrain command (e.g. TurnToHub) interrupts it.
+ * (Previously the inner command was driven by hand with no requirements, so the
+ * default drive command kept issuing requests in parallel.)
  */
-public class DriveToPoseNew extends Command {
+public class DriveToPoseNew extends WrapperCommand {
 
     // TODO: Tune these constraints on the real robot.
     private static final double MAX_VELOCITY_MPS        = 3.4;
@@ -40,55 +47,34 @@ public class DriveToPoseNew extends Command {
     );
 
     private final Vision vision;
-    private final Supplier<Pose2d> targetPoseSupplier;
-
-    /** The inner PathPlanner command, built fresh each time in initialize(). */
-    private Command pathfindingCommand;
 
     /**
-     * @param vision             The vision subsystem (pose estimation is paused while driving).
-     * @param targetPoseSupplier Supplier for the target {@link Pose2d}. Evaluated once in
-     *                           {@link #initialize()}, so it can be dynamic (e.g. computed
-     *                           from a tag pose + offset).
+     * @param drivetrain         The drivetrain; required for the duration of the command.
+     * @param vision             The vision subsystem (pose estimation re-enabled on end).
+     * @param targetPoseSupplier Supplier for the target {@link Pose2d}, evaluated once each
+     *                           time the command starts.
      */
-    public DriveToPoseNew(Vision vision, Supplier<Pose2d> targetPoseSupplier) {
+    public DriveToPoseNew(CommandSwerveDrivetrain drivetrain, Vision vision, Supplier<Pose2d> targetPoseSupplier) {
+        super(Commands.defer(() -> buildPathfind(targetPoseSupplier.get()), Set.of(drivetrain)));
         this.vision = vision;
-        this.targetPoseSupplier = targetPoseSupplier;
-        // NOTE: We do NOT call addRequirements here because AutoBuilder.pathfindToPose
-        // returns a command that already requires the drivetrain subsystem.
-        // Adding the requirement again would cause a conflict.
+    }
+
+    private static Command buildPathfind(Pose2d targetPose) {
+        SmartDashboard.putString("DriveToPoseNew/Target Pose", targetPose.toString());
+        System.out.println("DriveToPoseNew: pathfinding to " + targetPose);
+        return AutoBuilder.pathfindToPose(targetPose, CONSTRAINTS, GOAL_END_VELOCITY_MPS);
     }
 
     @Override
     public void initialize() {
         // vision.setPoseEstimationEnabled(false);
-
-        Pose2d targetPose = targetPoseSupplier.get();
-        SmartDashboard.putString("DriveToPoseNew/Target Pose", targetPose.toString());
-        System.out.println("DriveToPoseNew: pathfinding to " + targetPose);
-
-        pathfindingCommand = AutoBuilder.pathfindToPose(targetPose, CONSTRAINTS, GOAL_END_VELOCITY_MPS);
-        pathfindingCommand.initialize();
-    }
-
-    @Override
-    public void execute() {
-        if (pathfindingCommand != null) {
-            pathfindingCommand.execute();
-        }
         SmartDashboard.putBoolean("DriveToPoseNew/Running", true);
-    }
-
-    @Override
-    public boolean isFinished() {
-        return pathfindingCommand != null && pathfindingCommand.isFinished();
+        super.initialize();
     }
 
     @Override
     public void end(boolean interrupted) {
-        if (pathfindingCommand != null) {
-            pathfindingCommand.end(interrupted);
-        }
+        super.end(interrupted);
         vision.setPoseEstimationEnabled(true);
         SmartDashboard.putBoolean("DriveToPoseNew/Running", false);
         System.out.println("DriveToPoseNew: ended. Interrupted=" + interrupted);
