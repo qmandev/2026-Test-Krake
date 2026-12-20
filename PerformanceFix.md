@@ -999,9 +999,140 @@ from robot code; it does not exercise the behavior.
 | 3 | `AutoPrime` never spins the flywheel; duplicate `SwipePrimeAndShoot` | ◐ | ✔ 2026-12-19 | ✔ | ✔ A/B | ☐ |
 | 4 | `Intake` split into `IntakeArm`/`IntakeRoller` + requirements | ◐ | ✔ 2026-12-19 | ✔ | ✔ A/B | ☐ |
 | 8 | Shot speeds hard-coded (now `Preferences/Shots/*`) | ◐ | ✔ 2026-12-19 | ✔ | ✔ A/B | ☐ |
-| — | **NEW:** LeftNeutral/RightNeutral autos cancelled at 0.07 s by `TrigArmDown` | ☐ open — needs team decision | — | — | reproduced | ☐ |
+| — | **NEW:** LeftNeutral/RightNeutral autos cancelled by `TrigArmDown` (0.07 s) and `TrigPrimeAndShoot` (5.5) markers | ⏸ **deferred** — team + mentor to choose an option (see 2026-12-20 entry) | — | — | reproduced | ☐ |
 | — | **NEW:** 4 autos run past 15 s in sim | ☐ open — review paths | — | — | reproduced | ☐ |
 | 1, 2, 5–7, 9, 10 | Original plan (see above) | ☐ | — | — | — | — |
+
+### 2026-12-20 — DECISION PENDING: LeftNeutral / RightNeutral auto cancellation
+
+**Status: ⏸ deferred.** No code or path changes have been made. The team and mentor will
+choose an option. Until then, `SimAutosTest` reports these two autos as `KNOWN ISSUE`
+(`KNOWN_CANCELLED`).
+
+**Symptom:** both autos are cancelled at the start of their first path. The robot sits still
+for the rest of autonomous. This happened before Fixes 3/4/8 and still happens after them.
+
+**Why WPILib cancels them.** Two scheduler rules combine:
+1. A `PathPlannerAuto` requires every subsystem used by the commands inside it. For the Neutral
+   autos that is drivetrain, arm, roller and shooter, held for the whole auto.
+2. An `EventTrigger` command (`RobotContainer.configureAutoCommand()`) is not part of the auto.
+   It is scheduled as a separate command. If it requires a subsystem the running auto holds,
+   the scheduler cancels the **whole auto**.
+
+`LeftNeutral.auto`, for example:
+
+```
+ArmDown                                    ← ArmToSetpoint (requires arm)
+race(LeftNeutralFirst path, AutoPrime)
+race(TrenchPrimeAndShoot, wait 2.5 → ArmUpAndDown)
+PrimeAndShoot
+race(LeftNeutralSecondShoot path, AutoPrime)
+race(TrenchPrimeAndShoot, wait 2.5 → ArmUpAndDown)
+```
+
+`RightNeutral` uses `RightNeutralFirst`, then `RightNeutralSecond`.
+
+| Marker | Path(s) / position | Trigger schedules | Requires | Conflicts with the Neutral autos? |
+|---|---|---|---|---|
+| `TrigArmDown` | `Left/RightNeutralFirst` @ 0 | `ArmToSetpoint(Down)` | arm | **Yes**: cancels the auto at about 0.07 s. Also redundant, since the auto's first step `ArmDown` does the same. |
+| `TrigRollerIn` | several @ 0.5 / 2.25 | `runOnce(rollerIn(50))` | none | No |
+| `TrigPrimeAndShoot` | `Left/RightNeutralFirst` @ 5.5, `Left/RightNeutralSecondShoot` @ 4.75 | race(`PrimeAndShoot`, wait 2.5 → `ArmUpAndDown`) | shooter, roller, arm | **Yes, since Fix 4.** Before Fix 4 these commands required nothing. Hidden today because the first cancel comes earlier. |
+
+**Critical constraint: the paths are shared with the Swipe autos.** `Left/RightSingleSwipe`
+and `Left/RightDoubleSwipe` contain no commands, only `Left/RightNeutralFirst` (plus
+`wait 3` and `Left/RightNeutralSecondShoot` for Double).
+- All of their arm-down, intake and shooting comes from these markers. In sim, the Swipe
+  flywheel start at 5.9 s is the `TrigPrimeAndShoot` marker at 5.5.
+- They are not cancelled because they require only the drivetrain.
+- **Deleting the markers from the shared paths would leave the Swipe autos driving the route
+  without lowering the arm or shooting.**
+
+Path usage: `LeftNeutralFirst` (LeftNeutral, LeftSingleSwipe, LeftDoubleSwipe),
+`LeftNeutralSecondShoot` (LeftNeutral, LeftDoubleSwipe), `RightNeutralFirst` (RightNeutral,
+RightSingleSwipe, RightDoubleSwipe), `RightNeutralSecondShoot` (RightDoubleSwipe),
+`RightNeutralSecond` (RightNeutral; only `TrigRollerIn`, harmless).
+
+**Accuracy note:** path tracking is identical under every option below. None of them changes
+the path follower, the drivetrain or vision. They differ only in which command owns the arm,
+roller and shooter, and therefore in how predictable the auto is.
+
+#### Option A — Move the marker work into the auto itself (team's choice of sub-variant)
+
+The auto owns every subsystem action, so there is one owner per subsystem and the timing is
+written in the `.auto` file. Because the paths are shared, A comes in two forms:
+
+- **A1: Neutral-only path copies (recommended).**
+  - Copy `LeftNeutralFirst`, `LeftNeutralSecondShoot` and `RightNeutralFirst` to new paths
+    without `TrigArmDown`/`TrigPrimeAndShoot`, keeping `TrigRollerIn`.
+  - Point only `LeftNeutral`/`RightNeutral` at the copies. Swipe autos stay as they are.
+  - Pros: small and low risk; fixes both cancellation points.
+  - Cons: route edits have to be made in two places (and both need flipping with `flip_paths.py`).
+  - Behavior change: LeftNeutral loses the shot that began at 5.5 while still moving. The
+    `TrenchPrimeAndShoot` right after the path still shoots.
+  - To keep the moving shot instead: split the copied path at about 5.5 into two paths. The
+    auto becomes `race(part 1, AutoPrime)`, then `race(part 2, shoot)`.
+- **A2: Convert the Swipe autos to explicit commands, then delete the markers everywhere.**
+  - Rewrite the Swipe autos as `ArmDown`, `race(path, AutoPrime)`, shoot, and so on.
+  - Pros: cleanest end state; no `EventTrigger`s with requirements left.
+  - Cons: changes the Swipe autos' timing (they currently shoot while moving), which needs
+    re-checking on the robot.
+- **Not recommended within A: attaching named commands to the markers in PathPlanner.** The
+  path command would inherit shooter/roller/arm. It is raced with `AutoPrime` (roller), so the
+  race fails to build (`IllegalArgumentException` at boot). Marker commands are also cancelled
+  when the path ends.
+
+#### Option B — Make the trigger commands require nothing
+
+Keep the markers, but write each trigger's command with no requirements, like `TrigRollerIn`:
+
+```java
+new EventTrigger("TrigArmDown").onTrue(
+    Commands.runOnce(() -> intakeArm.setArmPosition(Constants.Arm.DownSetpointRotations)));
+```
+
+`TrigPrimeAndShoot` would need trigger-only versions of `PrimeAndShoot`/`ArmUpAndDown` that
+call the subsystem methods without requiring them.
+
+- Pros: smallest change; paths and Swipe autos untouched. A one-shot `TrigArmDown` is safe,
+  because the Motion Magic target holds.
+- Cons:
+  - Undoes Fix 4 for these commands. The trigger's shooter and roller writes would run
+    alongside `AutoPrime`/`TrenchPrimeAndShoot`, and whichever writes last each loop wins.
+  - Driver-2 **A** no longer cancels them, so they can keep running into teleop.
+  - No command finishes when the arm arrives, so nothing can wait on it.
+- Verdict: acceptable for `TrigArmDown`, poor for `TrigPrimeAndShoot`.
+
+#### Option C — Keep the auto from requiring those subsystems (`.asProxy()`)
+
+Register the auto's named commands as proxies, e.g.
+`NamedCommands.registerCommand("ArmDown", new ArmToSetpoint(...).asProxy())`. The
+`PathPlannerAuto` then requires only the drivetrain. A conflicting trigger cancels only the
+proxied inner command, and the auto keeps running.
+
+- Pros: no path edits; markers keep working for all autos.
+- Cons:
+  - **Cuts the path short.** At 5.5, `TrigPrimeAndShoot` takes the roller from the proxied
+    `AutoPrime`. The proxy ends, so `race(path, AutoPrime)` ends and the robot stops following
+    `LeftNeutralFirst` before its end. Fixing that means changing the races to
+    `deadline(path, AutoPrime)` in the `.auto` files, which is as much work as Option A.
+  - Affects every auto, because named commands are shared.
+  - Conflicts show up as steps quietly ending early instead of a visible cancel, which is
+    harder to debug.
+- Verdict: **not** the most accurate or best-controlled option. Path accuracy is the same as
+  the others, and it gives the least predictable control.
+
+#### Recommendation (for discussion)
+
+Option A1 first, as a small change that is safe at competition. Consider A2 in the off-season
+as the clean end state. Avoid C.
+
+**When a decision is made:**
+1. Apply the chosen option.
+2. Run `./gradlew test -PsimTests`.
+3. Remove `LeftNeutral`/`RightNeutral` from `KNOWN_CANCELLED` in `SimAutosTest`.
+4. Confirm both autos run to the end and that the Swipe autos still command the flywheel and
+   feeder at the same times as before (about 5.9 s / 6.9 s).
+5. **[HW-TEST]** Run each changed auto on the field.
 
 ### 2026-12-19 — Fixes 3, 4 & 8: AutoPrime, Intake split, tunable shot speeds
 
@@ -1073,7 +1204,7 @@ or a shorter `primeTime`. **[HW-TEST]** Check the real flywheel is at speed when
    - Cause: their first path has a `TrigArmDown` event marker. That `EventTrigger` schedules
      `ArmToSetpoint`, which requires the intake arm. The running `PathPlannerAuto` also requires
      the arm, because those autos contain arm commands. WPILib therefore cancels the whole auto.
-   - Options: (a) replace the marker with a `NamedCommand` inside the path or auto, so the auto
+   - **Superseded:** see the 2026-12-20 entry for the full analysis. Options as first written: (a) replace the marker with a `NamedCommand` inside the path or auto, so the auto
      owns it; (b) make the trigger's command not require the arm (it then fights any other arm
      command); (c) restructure the auto so no arm-requiring command is in the composition.
    - `SimAutosTest` lists these two autos as `KNOWN_CANCELLED`, so they report KNOWN ISSUE
