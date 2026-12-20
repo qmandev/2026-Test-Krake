@@ -33,12 +33,10 @@ import frc.robot.util.TunableShots;
  *       PrimeAndShoot that {@code Shooter.getAutoPower} was fitted with. Aim uses the hub center,
  *       like TurnToHub.</li>
  *   <li>Feed hysteresis: start feeding under 2° error, keep feeding until 3°, so the feeder
- *       doesn't chatter at the edge.</li>
+ *       doesn't chatter at the edge. Both are dashboard-tunable (TunableShots).</li>
  * </ul>
  */
 public class AimAndShoot extends Command {
-    private static final double FEED_START_TOL_DEG = 2.0;
-    private static final double FEED_HOLD_TOL_DEG = 3.0;
     private static final double ROLLER_FEED_PERCENT = 70;
 
     private final CommandSwerveDrivetrain drivetrain;
@@ -97,7 +95,8 @@ public class AimAndShoot extends Command {
 
         // --- feed gate ---
         double headingErrDeg = Math.abs(fieldHeading.minus(pose.getRotation()).getDegrees());
-        boolean aimed = headingErrDeg < (feeding ? FEED_HOLD_TOL_DEG : FEED_START_TOL_DEG);
+        // Tolerances are live-tunable: Preferences/Shots/AimStartTolDeg (2.0), AimHoldTolDeg (3.0).
+        boolean aimed = headingErrDeg < (feeding ? TunableShots.aimHoldTolDeg() : TunableShots.aimStartTolDeg());
         feeding = aimed && shooter.isUpperAtSpeed();
         SmartDashboard.putNumber("AimAndShoot/Heading Error (deg)", headingErrDeg);
         SmartDashboard.putNumber("AimAndShoot/Distance (m)", distance);

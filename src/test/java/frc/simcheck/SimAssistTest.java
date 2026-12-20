@@ -15,6 +15,7 @@ import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.geometry.Translation2d;
 import edu.wpi.first.wpilibj.GenericHID.RumbleType;
+import edu.wpi.first.wpilibj.Preferences;
 import edu.wpi.first.wpilibj.simulation.DriverStationSim;
 import edu.wpi.first.wpilibj.simulation.GenericHIDSim;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
@@ -126,6 +127,21 @@ public class SimAssistTest extends SimHarness {
     out("F2b RightPrimeAndShoot first feed: cold %.2f s, after AutoPrime pre-spin %.2f s (was a fixed 1.00 s)", coldFeed, warmFeed);
     check("F2b feed waits for speed; pre-spun wheel feeds early", coldFeed > 0.5 && warmFeed > 0 && warmFeed < 0.7);
 
+    // c) tunable at-speed tolerance (prep for the robot test): a huge floor -> "at speed" at once
+    Preferences.setDouble("Shots/AtSpeedTolFloorRPS", 100);
+    btn2(3, true); sleep(0.1); btn2(3, false);
+    double atSpeedWide = timeUntil("Shooter/At Speed", 1.0);
+    cancelShooter();
+    Preferences.setDouble("Shots/AtSpeedTolFloorRPS", 2.0);
+    out("F2c Shots/AtSpeedTolFloorRPS=100 -> at speed after %.2f s (default floor 2: ~0.8 s)", atSpeedWide);
+    check("F2c at-speed tolerance tunable from dashboard", atSpeedWide >= 0 && atSpeedWide < 0.3);
+
+    // d) shot log (Fix 5 test prep): the last RightPrimeAndShoot start was recorded with a distance
+    String lastShot = SmartDashboard.getString("ShotLog/Last", "");
+    double lastDist = SmartDashboard.getNumber("ShotLog/Last Distance (m)", -1);
+    out("F5-prep ShotLog/Last = %s", lastShot);
+    check("F5-prep shot log records shot starts", lastShot.contains("PrimeAndShootFixed 55 rps") && lastDist > 0);
+
     // ---------------- Fix 5: vision in auto, multi-tag only ----------------
     ds(false, false, AllianceStationID.Blue1); sleep(0.3);
     String[] cams = {"FRONT", "RIGHT", "LEFT"};
@@ -145,6 +161,21 @@ public class SimAssistTest extends SimHarness {
     ds(false, false, AllianceStationID.Blue1); sleep(0.3);
     ds(true, false, AllianceStationID.Blue1); sleep(0.5);
     boolean multiTagInTeleop = flag("Vision/MultiTagOnly");
+    // Vision speed gate (Fix 5 tuning knob): with a tiny limit, driving rejects vision frames.
+    Preferences.setDouble("Vision/MaxSpeedForUpdateMps", 0.05);
+    setPose(new Pose2d(3.0, 5.5, Rotation2d.fromDegrees(-30)));
+    axis(1, -0.3);  // drive forward (translation speed > the 0.05 m/s limit)
+    axis(4, 0.4);   // while turning, so several tags pass through the cameras' view
+    Set<String> movingReasons = new LinkedHashSet<>();
+    for (int i = 0; i < 60; i++) {
+      for (String c : cams) movingReasons.add(SmartDashboard.getString("Vision/" + c + "/Filter Reject Reason", "?"));
+      sleep(0.02);
+    }
+    axis(4, 0); axis(1, 0);
+    Preferences.setDouble("Vision/MaxSpeedForUpdateMps", 0.0);
+    boolean speedGateWorks = movingReasons.stream().anyMatch(r -> r.startsWith("Moving too fast"));
+    out("F5-prep Vision/MaxSpeedForUpdateMps=0.05 while driving -> reasons %s", movingReasons);
+    check("F5-prep vision speed gate tunable", speedGateWorks);
     out("F5 MultiTagOnly auto=%b teleop=%b | filter reasons seen in auto: %s", multiTagInAuto, multiTagInTeleop, reasons);
     check("F5 vision runs in auto, multi-tag only", multiTagInAuto && !multiTagInTeleop && visionRanInAuto);
     check("F5 multi-tag frames accepted in auto", acceptedInAuto);
@@ -175,6 +206,17 @@ public class SimAssistTest extends SimHarness {
       check("F6 " + side + " AimAndShoot aims, spins, feeds", owner.equals("AimAndShoot") && aimedT > 0 && readyT > 0 && err < 2.0);
       check("F6 " + side + " driver-2 A cancels; release stops shooter", !stillRunning && flywheelOff);
     }
+
+    // Fix 6 tunable aim tolerance: with AimStartTolDeg = 0 it can never be "aimed", so it never feeds
+    Preferences.setDouble("Shots/AimStartTolDeg", 0.0);
+    ds(false, false, AllianceStationID.Blue1); sleep(0.3);
+    ds(true, false, AllianceStationID.Blue1); sleep(0.5);
+    btn(1, true);
+    double readyZeroTol = timeUntil("AimAndShoot/Ready", 2.5);
+    btn(1, false); sleep(0.3);
+    Preferences.setDouble("Shots/AimStartTolDeg", 2.0);
+    out("F6c Shots/AimStartTolDeg=0 -> ready after %.2f s (-1 = never, expected)", readyZeroTol);
+    check("F6c aim tolerance tunable from dashboard", readyZeroTol < 0);
 
     shutdown();
     assertTrue(failures.isEmpty(), "Assist sim checks failed: " + failures);

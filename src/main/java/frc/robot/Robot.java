@@ -16,6 +16,7 @@ import edu.wpi.first.wpilibj2.command.CommandScheduler;
 import frc.firecontrol.FuelPhysicsSim;
 import frc.robot.subsystems.Vision;
 import frc.robot.util.HubShift;
+import frc.robot.util.ShotLog;
 
 public class Robot extends TimedRobot {
     private Command m_autonomousCommand;
@@ -72,6 +73,7 @@ public class Robot extends TimedRobot {
         SmartDashboard.putNumber("Auto Time", DriverStation.getMatchTime());
         m_robotContainer.drivetrain.seedFieldCentric();
         m_robotContainer.vision.setMultiTagOnly(true);   // Fix 5: vision in auto, multi-tag only
+        ShotLog.clear();                                 // Fix 5 test prep: fresh log per auto
 
         m_autonomousCommand = m_robotContainer.getAutonomousCommand();
 

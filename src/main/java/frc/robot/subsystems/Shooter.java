@@ -9,10 +9,14 @@ import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.signals.NeutralModeValue;
 
 import edu.wpi.first.math.MathUtil;
+import edu.wpi.first.wpilibj.DigitalInput;
+import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.Constants;
+import frc.robot.util.BallCounter;
 import frc.robot.util.PhoenixUtil;
+import frc.robot.util.TunableShots;
 
 public class Shooter extends SubsystemBase {
     public TalonFX ShooterLeft, ShooterRight, IndexerLeft, IndexerRight;
@@ -23,13 +27,24 @@ public class Shooter extends SubsystemBase {
     private double upperSetpointRps = 0;
     /** Last commanded feeder setpoint in RPS, 0 when stopped (sim model only). */
     private double lowerSetpointRps = 0;
-    /** At-speed tolerance: 5 % of setpoint, never tighter than this many RPS. */
-    public static final double AT_SPEED_TOLERANCE_FLOOR_RPS = 2.0;
-    public static final double AT_SPEED_TOLERANCE_FRACTION = 0.05;
     
 
 
+    /** Feeder beam break (Fix 7); null when not installed (Constants.Sensors.FeederBeamBreakDIO = -1). */
+    private final DigitalInput beamBreak;
+    private final BallCounter ballCounter = new BallCounter(Timer.getFPGATimestamp());
+
     public Shooter() {
+        this(Constants.Sensors.FeederBeamBreakDIO);
+    }
+
+    /**
+     * @param beamBreakDio feeder beam-break DIO port, or -1 for none. Normal code uses
+     *                     {@link #Shooter()}; the port parameter lets sim tests attach a fake sensor.
+     */
+    public Shooter(int beamBreakDio) {
+        beamBreak = beamBreakDio >= 0 ? new DigitalInput(beamBreakDio) : null;
+        SmartDashboard.putBoolean("Shooter/Has Ball Sensor", beamBreak != null);
         ShooterLeft = new TalonFX(Constants.Motors.ShooterLeft);
         ShooterRight = new TalonFX(Constants.Motors.ShooterRight);
         IndexerLeft = new TalonFX(Constants.Motors.IndexerLeft);
@@ -41,7 +56,8 @@ public class Shooter extends SubsystemBase {
         // Fix 1: complete device descriptions, applied only when Constants.Motors.ApplyCodeConfigs
         // is true. Until then motor-controller flash is the source of truth; reconcile these
         // values with the Tuner X snapshot (docs/motor-flash-snapshot-<date>.md) before enabling.
-        // Not yet included (unknown until the snapshot): per-motor Inverted settings.
+        // Per-motor Inverted settings come from Constants.Motors.*Inverted (placeholders until the
+        // snapshot; the InversionFromSnapshot interlock blocks applying until then).
 
         upperConfig.kP = 0.55;
         upperConfig.kV = 0.12;
@@ -65,15 +81,21 @@ public class Shooter extends SubsystemBase {
         lowerMotorConfig.OpenLoopRamps.DutyCycleOpenLoopRampPeriod = 0.25;
         lowerMotorConfig.MotorOutput.NeutralMode = NeutralModeValue.Coast; // Fix 1: Coast, as above
 
-        if (Constants.Motors.ApplyCodeConfigs) {
-            // If left/right need different inversion (check the snapshot), clone the config per
-            // motor and set MotorOutput.Inverted per side. Followers must be set AFTER the applies.
+        boolean applyConfigs = PhoenixUtil.codeConfigsEnabled("Shooter");
+        if (applyConfigs) {
+            // Per-motor inversion from Constants.Motors (copied from the flash snapshot). The shared
+            // config object is mutated between applies; each apply() sends a full snapshot of it.
+            // Followers must be set AFTER the applies.
+            upperMotorConfig.MotorOutput.Inverted = Constants.Motors.ShooterLeftInverted;
             PhoenixUtil.tryUntilOk(() -> ShooterLeft.getConfigurator().apply(upperMotorConfig), "ShooterLeft");
+            upperMotorConfig.MotorOutput.Inverted = Constants.Motors.ShooterRightInverted;
             PhoenixUtil.tryUntilOk(() -> ShooterRight.getConfigurator().apply(upperMotorConfig), "ShooterRight");
+            lowerMotorConfig.MotorOutput.Inverted = Constants.Motors.IndexerLeftInverted;
             PhoenixUtil.tryUntilOk(() -> IndexerLeft.getConfigurator().apply(lowerMotorConfig), "IndexerLeft");
+            lowerMotorConfig.MotorOutput.Inverted = Constants.Motors.IndexerRightInverted;
             PhoenixUtil.tryUntilOk(() -> IndexerRight.getConfigurator().apply(lowerMotorConfig), "IndexerRight");
         }
-        SmartDashboard.putBoolean("Config/Shooter Code Configs Applied", Constants.Motors.ApplyCodeConfigs);
+        SmartDashboard.putBoolean("Config/Shooter Code Configs Applied", applyConfigs);
         // agitatorMotor = new TalonFX(Constants.Motors.Agitator);
 
         ShooterLeft.setControl(new StrictFollower(ShooterRight.getDeviceID()));
@@ -152,6 +174,31 @@ public class Shooter extends SubsystemBase {
         return ShooterRight.getVelocity().getValueAsDouble();
     }
 
+    // ------------------------------------------------------------------
+    // Fix 7: beam break / shot counting
+    // ------------------------------------------------------------------
+
+    /** True when a ball blocks the feeder beam break. Always false with no sensor. */
+    public boolean feederHasBall() {
+        if (beamBreak == null) return false;
+        boolean raw = beamBreak.get();
+        return Constants.Sensors.FeederBeamBreakBlockedIsLow ? !raw : raw;
+    }
+
+    public boolean hasBallSensor() {
+        return beamBreak != null;
+    }
+
+    /** Balls counted leaving the beam while the feeder ran, since boot. */
+    public int getBallsShot() {
+        return ballCounter.getBallsShot();
+    }
+
+    /** Seconds since a ball was last at the beam (or left it). */
+    public double getTimeSinceLastBallSeconds() {
+        return ballCounter.getTimeSinceLastBall(Timer.getFPGATimestamp());
+    }
+
     /** Last commanded flywheel setpoint in RPS (0 when stopped). */
     public double getUpperSetpoint() {
         return upperSetpointRps;
@@ -159,12 +206,14 @@ public class Shooter extends SubsystemBase {
 
     /**
      * True when a nonzero flywheel setpoint is commanded and the measured velocity is within
-     * tolerance of it: 5 % of setpoint, floor 2 RPS. If the feeder chatters on the robot, widen
-     * {@link #AT_SPEED_TOLERANCE_FLOOR_RPS} to 3.0.
+     * tolerance of it. Tolerance = max(floor, fraction × setpoint), live-tunable from the
+     * dashboard: {@code Preferences/Shots/AtSpeedTolFloorRPS} (default 2.0) and
+     * {@code Shots/AtSpeedTolFraction} (default 0.05). If the feeder chatters on the robot, raise
+     * the floor to 3.0.
      */
     public boolean isUpperAtSpeed() {
         if (upperSetpointRps <= 0) return false;
-        double tol = Math.max(AT_SPEED_TOLERANCE_FLOOR_RPS, AT_SPEED_TOLERANCE_FRACTION * upperSetpointRps);
+        double tol = Math.max(TunableShots.atSpeedTolFloorRps(), TunableShots.atSpeedTolFraction() * upperSetpointRps);
         return Math.abs(getUpperVelocity() - upperSetpointRps) <= tol;
     }
 
@@ -177,6 +226,11 @@ public class Shooter extends SubsystemBase {
         SmartDashboard.putNumber("Shooter/Flywheel Supply Current (A)", ShooterLeft.getSupplyCurrent().getValueAsDouble());
         SmartDashboard.putNumber("Shooter/Feeder Supply Current (A)", IndexerLeft.getSupplyCurrent().getValueAsDouble());
         SignalLogger.writeDouble("Shooter/UpperVelocityRPS", ShooterLeft.getVelocity().getValueAsDouble(), "rps");
+        if (beamBreak != null) {
+            ballCounter.update(Timer.getFPGATimestamp(), feederHasBall(), lowerSetpointRps > 0);
+            SmartDashboard.putBoolean("Shooter/Feeder Has Ball", feederHasBall());
+            SmartDashboard.putNumber("Shooter/Balls Shot", ballCounter.getBallsShot());
+        }
         SmartDashboard.putBoolean("Shooter/At Speed", isUpperAtSpeed());
         SmartDashboard.putNumber("Shooter/Setpoint (rps)", upperSetpointRps);
         SmartDashboard.putNumber("Shooter/Measured Velocity (rps)", getUpperVelocity());

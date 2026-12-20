@@ -93,7 +93,7 @@ public class IntakeArm extends SubsystemBase {
         // Units are mechanism rotations per second (because of SensorToMechanismRatio above)
         armConfig.MotionMagic.MotionMagicCruiseVelocity = MM_DOWN_CRUISE_VEL;
         armConfig.MotionMagic.MotionMagicAcceleration = MM_DOWN_ACCEL;
-        armConfig.MotorOutput.Inverted = InvertedValue.Clockwise_Positive;
+        armConfig.MotorOutput.Inverted = Constants.Motors.IntakeArmInverted;
         armConfig.MotorOutput.NeutralMode = NeutralModeValue.Brake;   // arm holds position
         // Fix 1: supply limit (brownout mitigation); reconcile with the flash snapshot.
         armConfig.CurrentLimits.SupplyCurrentLimit = 40;
@@ -106,7 +106,7 @@ public class IntakeArm extends SubsystemBase {
         mmDown.MotionMagicCruiseVelocity = MM_DOWN_CRUISE_VEL;
         mmDown.MotionMagicAcceleration = MM_DOWN_ACCEL;
 
-        if (Constants.Motors.ApplyCodeConfigs) {   // Fix 1 — see Constants.Motors.ApplyCodeConfigs
+        if (PhoenixUtil.codeConfigsEnabled("IntakeArm")) {   // Fix 1 — see Constants.Motors.ApplyCodeConfigs
             PhoenixUtil.tryUntilOk(() -> armLeaderMotor.getConfigurator().apply(armConfig), "IntakeArm");
         }
         // armFollowerMotor.getConfigurator().apply(armConfig);

@@ -52,7 +52,21 @@ Commits on `dcmp-beta-ma` on top of the team's `dcmp-beta`:
       "x and y components of Rotation2d are zero".
 - [ ] The dashboard shows the new keys: `Shooter/At Speed`, `Shooter/Setpoint (rps)`,
       `Shooter/Measured Velocity (rps)`, `Teleop/Our Hub Active`, `Vision/MultiTagOnly`,
-      `Preferences/Shots/*`.
+      `ShotLog/Entries`, `Preferences/Shots/*`, `Preferences/Vision/*`.
+- [ ] **Preferences are stored on the roboRIO and survive reboots.** Before testing, confirm
+      they are at their defaults (or write down what they are):
+
+      | Preference | Default | On robot |
+      |---|---|---|
+      | `Shots/AtSpeedTolFloorRPS` | 2.0 | |
+      | `Shots/AtSpeedTolFraction` | 0.05 | |
+      | `Shots/AimStartTolDeg` / `AimHoldTolDeg` | 2.0 / 3.0 | |
+      | `Vision/TranslationStdDevScale` | 1.0 | |
+      | `Vision/MaxSpeedForUpdateMps` | 0.0 (off) | |
+      | `Shots/FeederRPS` / `FixedFeederRPS` | 80 / 90 | |
+
+- [ ] `Shooter/Has Ball Sensor` = **false**. The beam break isn't installed yet (Fix 7, port −1),
+      so shoot commands keep their fixed durations.
 - [ ] Safe area. The shooter points somewhere safe. **Driver-1 A now feeds balls automatically.**
 
 ---
@@ -67,7 +81,8 @@ Commits on `dcmp-beta-ma` on top of the team's `dcmp-beta`:
 - [ ] 3+ ball volley: the feeder pauses briefly between balls, with **no rapid on/off chatter**.
 - [ ] Driver 2 presses **A**: the flywheel and feeder stop.
 - If `At Speed` never turns true or the feeder chatters:
-  - raise `Shooter.AT_SPEED_TOLERANCE_FLOOR_RPS` from 2.0 to 3.0 and redeploy;
+  - raise `Preferences/Shots/AtSpeedTolFloorRPS` from 2.0 to 3.0. It takes effect
+    immediately, with no redeploy. Final value: ______;
   - if the velocity sign or units look wrong, record the values: ______________________
 - Notes: ____________________________________________________________
 
@@ -81,8 +96,10 @@ Commits on `dcmp-beta-ma` on top of the team's `dcmp-beta`:
 - [ ] Releasing A stops the flywheel, feeder and roller.
 - [ ] While holding A, driver 2 presses **A**: AimAndShoot is cancelled.
 - [ ] Driving the left stick while holding A still translates the robot.
-- If it fails: in `RobotContainer.java`, swap in the commented-out `TurnToHub` binding right
-  under the driver-1 A binding, then redeploy.
+- If it never feeds although it looks aimed: raise `Preferences/Shots/AimStartTolDeg` (2.0) /
+  `AimHoldTolDeg` (3.0). These apply immediately. Final values: ______ / ______
+- If it fails outright: in `RobotContainer.java`, swap in the commented-out `TurnToHub`
+  binding right under the driver-1 A binding, then redeploy.
 
 ### 3.3 Heading buttons, both alliances (Fixes 12 and 15)
 For each alliance, hold the button and push the left stick **forward**:
@@ -121,8 +138,14 @@ red was reversed.
 off.
 
 - [ ] During auto, `Vision/MultiTagOnly` = true. After auto, in teleop, it is false.
-- If paths jump when vision corrects: note where. The fix is higher vision translation std
-  devs, or accepting corrections only when the robot is moving slowly.
+- **Distance column:** after each auto, read `ShotLog/Entries`. There is one line per shot
+  start, with the robot's pose and its distance to the hub front-center tag. Tape-measure the
+  same distance at each shot stop. The log is cleared at the start of every auto.
+- If paths jump when vision corrects, use the dashboard (no redeploy):
+  - raise `Preferences/Vision/TranslationStdDevScale` (1.0 → 2–4) for gentler corrections, and/or
+  - set `Preferences/Vision/MaxSpeedForUpdateMps` (0 = off → e.g. 1.0) to accept vision only
+    while moving slowly.
+  - Final values: ______ / ______
 - If tracking is worse than before (Fix 14: closed-loop drive + PathPlanner feedforwards):
   note which auto and where.
 
@@ -163,9 +186,18 @@ first session also protects you if a motor gets swapped at an event.
 - [ ] Phoenix Tuner X: record **every** config of TalonFX **50, 51, 52, 53** (shooter/indexer),
       **40** (roller), **42** (arm) and CANcoder **41**: gains for every slot, current limits,
       **inversion**, neutral mode, feedback/sensor settings, Motion Magic, soft limits, ramps.
-- [ ] Save to `docs/motor-flash-snapshot-<date>.md`.
-- [ ] Later, off the robot: reconcile the code configs with the snapshot, including per-motor
-      **inversion**. Then set the flag to `true`, deploy, and confirm:
+- [ ] Copy `docs/motor-flash-snapshot-TEMPLATE.md` to `docs/motor-flash-snapshot-<date>.md`
+      and fill it in. It lists every setting to record and the current code value for each.
+- [ ] Record the arm's real travel (fully up / fully down positions) on the template. The soft
+      limits [−0.05, 0.45] depend on it.
+- [ ] Later, off the robot:
+  - [ ] Copy each motor's **Inverted** value into `Constants.Motors.*Inverted`. Until then they
+        are placeholders.
+  - [ ] Reconcile the other config values with the snapshot.
+  - [ ] Set `Constants.Motors.InversionFromSnapshot = true`. This is a safety lock: while it is
+        false, configs are never applied, even with `ApplyCodeConfigs = true`, and the DS shows
+        an error instead.
+  - [ ] Set `ApplyCodeConfigs = true`, deploy, and confirm:
   - [ ] there are no "Config apply FAILED" messages;
   - [ ] the flywheel coasts down when stopped;
   - [ ] the arm stays inside its soft limits [−0.05, 0.45].
@@ -184,6 +216,16 @@ first session also protects you if a motor gets swapped at an event.
 | 3.6 Arm / roller | [ ] | [ ] | |
 | 4 Should-do items | [ ] | [ ] | |
 | 5 Flash snapshot | [ ] | [ ] | |
+
+Tuned values to copy back into the code defaults (`TunableShots.DEFAULT_*`, `Vision`), so a
+new roboRIO gets them:
+
+| Preference | Final value |
+|---|---|
+| `Shots/AtSpeedTolFloorRPS` | |
+| `Shots/AimStartTolDeg` / `AimHoldTolDeg` | |
+| `Vision/TranslationStdDevScale` | |
+| `Vision/MaxSpeedForUpdateMps` | |
 
 Bring this sheet back so the results can go into the `PerformanceFix.md` status log. A fix
 moves from ◐ to ☑ only after its section passes here.

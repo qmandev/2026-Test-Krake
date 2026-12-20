@@ -33,15 +33,16 @@ public class IntakeRoller extends SubsystemBase {
         // Roller configuration
         // ------------------------------------------------------------------
         // Fix 1: full device description (was only Slot0, never applied). Reconcile with the
-        // Tuner X flash snapshot before enabling Constants.Motors.ApplyCodeConfigs — inversion
-        // and neutral mode below are placeholders until then.
+        // Tuner X flash snapshot before enabling Constants.Motors.ApplyCodeConfigs — neutral mode
+        // and the inversion constant are placeholders until then.
         var rollerConfig = new TalonFXConfiguration();
         rollerConfig.Slot0.kP = 0.1;
         rollerConfig.Slot0.kV = 0.1;
         rollerConfig.MotorOutput.NeutralMode = NeutralModeValue.Coast;
         rollerConfig.CurrentLimits.SupplyCurrentLimit = 40;     // brownout mitigation
         rollerConfig.CurrentLimits.SupplyCurrentLimitEnable = true;
-        if (Constants.Motors.ApplyCodeConfigs) {
+        rollerConfig.MotorOutput.Inverted = Constants.Motors.IntakeRollerInverted;
+        if (PhoenixUtil.codeConfigsEnabled("IntakeRoller")) {
             PhoenixUtil.tryUntilOk(() -> rollerMotor.getConfigurator().apply(rollerConfig), "IntakeRoller");
         }
 

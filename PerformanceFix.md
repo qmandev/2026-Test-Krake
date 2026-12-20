@@ -631,7 +631,7 @@ safely and activates by flipping one constant.
 
 ### Steps
 
-- [ ] `Constants.java` — add:
+- [x] `Constants.java` — add:
 
   ```java
   public static class Sensors {
@@ -640,7 +640,7 @@ safely and activates by flipping one constant.
   }
   ```
 
-- [ ] In `Shooter` (the feeder lives there): add a `DigitalInput` created only when the
+- [x] In `Shooter` (the feeder lives there): add a `DigitalInput` created only when the
       port is `>= 0`; expose:
 
   ```java
@@ -652,10 +652,10 @@ safely and activates by flipping one constant.
   ```
 
       Publish `Shooter/Feeder Has Ball` in `periodic()`.
-- [ ] Shot counting: in `periodic()`, detect falling edges of `feederHasBall()` while the
+- [x] Shot counting: in `periodic()`, detect falling edges of `feederHasBall()` while the
       feeder is commanded, increment `Shooter/Balls Shot` on the dashboard, and expose
       `getTimeSinceLastBallSeconds()` (a `Timer` restarted on every edge/presence).
-- [ ] Shoot-until-empty: in `PrimeAndShoot`/`PrimeAndShootFixed`/`AimAndShoot` `isFinished()`
+- [x] Shoot-until-empty: in `PrimeAndShoot`/`PrimeAndShootFixed`/`AimAndShoot` `isFinished()`
       (for the two auto commands; `AimAndShoot` stays hold-to-run), add an early-exit:
 
   ```java
@@ -771,7 +771,7 @@ ceiling and the highest risk; keep it on a separate branch until proven.
 
 ### Phase 9c — Validate
 
-- [ ] Unit-test the pure math first (this package has no WPILib hardware deps): create
+- [x] Unit-test the pure math first (this package has no WPILib hardware deps): create
       `src/test/java/frc/firecontrol/ShotCalculatorTest.java` asserting (a) a stationary
       robot's solution matches the raw LUT entry, (b) a robot strafing left aims right of
       the hub, (c) convergence within 5 iterations across the LUT's distance range. Run
@@ -963,9 +963,9 @@ while RT / Y / X is held.
 | 4 | IntakeArm/IntakeRoller split + requirements | ◐ sim ✔, HW sanity pending |
 | 5 | Vision in auto + real filters | ◐ sim ✔ (ambiguity rule revised), HW test pending |
 | 6 | AimAndShoot supercommand | ◐ sim ✔, HW test pending |
-| 7 | Beam break (flagged, HW-blocked) | ☐ |
+| 7 | Beam break (flagged, HW-blocked) | ◐ code + sim ✔ behind DIO −1; needs sensor + HW test |
 | 8 | Tunable shot constants | ◐ sim ✔, verify Preferences on RIO |
-| 9 | Shoot-on-the-move (stretch) | ☐ |
+| 9 | Shoot-on-the-move (stretch) | ◐ 9c unit tests ✔; 9a/9b wait for Fixes 1–6 on robot |
 | 10 | Hub-active tracker + rumble cue + bandwidth audit | ◐ code + sim ✔; bandwidth audit (pit) pending |
 | 11 | Stop re-fusing stale vision poses | ◐ sim ✔, HW test pending |
 | 12 | HeadToAngle red-alliance translation | ◐ sim ✔, HW test pending |
@@ -1006,7 +1006,102 @@ from robot code; it does not exercise the behavior.
 | 1 | Motor configs never applied from code | ◐ gated off | ✔ 2026-12-20 | ✔ | ✔ boot (flag on & off) | ☐ needs flash snapshot |
 | 5 | No vision in auto; filters that never reject | ◐ | ✔ 2026-12-20 | ✔ | ✔ A/B | ☐ |
 | 6 | Shot needs 3 inputs across 2 drivers | ◐ | ✔ 2026-12-20 | ✔ | ✔ | ☐ |
-| 7, 9 | Original plan (see above): 7 blocked on hardware, 9 stretch | ☐ | — | — | — | — |
+| 7 | No ball sensing; fixed shoot durations | ◐ gated (DIO −1) | ✔ 2026-12-20 | ✔ | ✔ (fake sensor) | ☐ needs sensor |
+| 9 | Shoot-on-the-move solver untested | ◐ 9c only | ✔ tests 2026-12-20 | ✔ | n/a (unit) | ☐ 9a/9b later |
+
+### 2026-12-20 — No-robot pass: tunable gates (Fixes 2/6), Fix 7, Fix 9 tests, test-day prep
+
+Work that doesn't need the robot. Uncommitted at the time of writing. `./gradlew build` passes.
+New unit tests: `BallCounterTest` and `ShotCalculatorTest`. The full opt-in sim suite passes
+(6 classes, 36 checks) with only the known Neutral-auto issue reported.
+
+**Dashboard settings for Fixes 2 and 6.** The gate tolerances moved from code constants to
+`TunableShots` Preferences. They are read live every loop, so they apply without a redeploy.
+
+| Preference | Default | Used by |
+|---|---|---|
+| `Shots/AtSpeedTolFloorRPS` | 2.0 | `Shooter.isUpperAtSpeed()` (LT feed, PrimeAndShoot*, AimAndShoot) |
+| `Shots/AtSpeedTolFraction` | 0.05 | same |
+| `Shots/AimStartTolDeg` | 2.0 | AimAndShoot: start feeding below this heading error |
+| `Shots/AimHoldTolDeg` | 3.0 | AimAndShoot: keep feeding below this (hysteresis) |
+
+`Shooter.AT_SPEED_TOLERANCE_*` and `AimAndShoot.FEED_*_TOL_DEG` were removed.
+Sim: with a floor of 100, "at speed" reads true at once; with an aim start tolerance of 0,
+AimAndShoot never feeds.
+
+**Fix 7: beam break + shoot-until-empty (behind `Constants.Sensors.FeederBeamBreakDIO = -1`).**
+- `Constants.Sensors`: `FeederBeamBreakDIO`, `FeederBeamBreakBlockedIsLow` (true; verify on
+  the robot), `ShootUntilEmptyTimeoutS` (0.5).
+- `Shooter(int beamBreakDio)`. The no-arg constructor uses the constant; the port parameter
+  lets sim tests attach a fake sensor.
+  - Exposes `feederHasBall()`, `hasBallSensor()`, `getBallsShot()` and
+    `getTimeSinceLastBallSeconds()`.
+  - Publishes `Shooter/Has Ball Sensor`, `Feeder Has Ball` and `Balls Shot`.
+- Pure logic lives in `util/BallCounter` (unit-tested).
+- `PrimeAndShoot`/`PrimeAndShootFixed.isFinished()` end early once the feeder has run and no
+  ball has been seen for 0.5 s. `primeTime + shootTime` stays as the ceiling. AimAndShoot stays
+  hold-to-run.
+- **Two departures from the plan, both found in sim:**
+  1. The early exit counts from when the feeder **first actually ran**, not from
+     `primeTime + 0.5`. With the Fix 2 gate, feeding can start as late as 2 × primeTime, so
+     the plan's version could end the command before a single ball was fed.
+  2. A ball leaving the beam counts as a shot if the feeder ran within the last **0.25 s**,
+     not only while it is commanded. Otherwise a ball that coasts out just after the at-speed
+     gate pauses the feeder would be missed.
+- New `SimBeamBreakTest` (fake sensor on DIO 5, 3 balls that move only while the feeder runs):
+  - `PrimeAndShootFixed(55 rps, prime 1, shoot 10)` ended at **2.67 s** and counted 3 balls.
+  - Without a sensor, `(prime 1, shoot 2)` ran 3.02 s, i.e. unchanged.
+- Still open: the sensor hardware, the DIO port, a polarity check, and the 3-ball HW-TEST.
+
+**Fix 9, Phase 9c only.** New `src/test/java/frc/firecontrol/ShotCalculatorTest`, a pure-math
+test on a synthetic LUT. It checks that:
+- a stationary shot matches the raw LUT (0 iterations, straight aim);
+- strafing left aims right, and the result is mirror-symmetric;
+- driving toward the hub lowers RPM;
+- the solver converges in 1–5 iterations from a cold start across 1–4.5 m and 7 velocity
+  vectors;
+- shots out of range, too fast, or from behind the hub are rejected.
+
+All pass. Phases 9a (real LUT from field data) and 9b (wiring, `AimAndShootMoving`) wait until
+Fixes 1–6 are validated on the robot, as the plan requires.
+
+**Test-day prep:**
+- **Fix 1:**
+  - New `docs/motor-flash-snapshot-TEMPLATE.md`: every setting per device, with the current code
+    value next to it, plus an arm-travel check and blocks for the raw JSON exports.
+  - Per-motor inversion constants `Constants.Motors.*Inverted` (placeholders).
+  - New safety lock `Constants.Motors.InversionFromSnapshot = false`:
+    `PhoenixUtil.codeConfigsEnabled()` refuses to apply configs, and reports a DS error, until
+    the inversion values come from the snapshot, even if `ApplyCodeConfigs` is true.
+  - Shooter, IntakeRoller and IntakeArm apply per-motor inversion through it.
+- **Fix 5:**
+  - New `util/ShotLog`. PrimeAndShoot/PrimeAndShootFixed record the pose and the distance to
+    the hub front-center tag at every shot start, in `ShotLog/Entries`, `ShotLog/Last`,
+    `ShotLog/Last Distance (m)` and the .hoot log. The log is cleared at each auto start.
+    This gives the tape-measure comparison its numbers.
+  - Vision tuning Preferences, both no-ops by default:
+    - `Vision/TranslationStdDevScale` (1.0) multiplies the vision x/y std devs;
+    - `Vision/MaxSpeedForUpdateMps` (0 = off) rejects vision while the robot moves faster than
+      the limit.
+  - Sim: with a 0.05 m/s limit, driving produced "Moving too fast" rejections.
+- **Test isolation:** the sim persists Preferences in `networktables.json`. An interrupted run
+  leaked `AimStartTolDeg = 0` into the next one and failed F6. `SimHarness` now resets every
+  tunable to its code default at boot; verified by deliberately corrupting the file and
+  re-running.
+- **The same applies on the robot:** Preferences survive reboots on the roboRIO.
+  `testCheckListStMarksRobotic.md` now checks them at the start of the session and records the
+  final tuned values, to be copied back into the code defaults.
+
+> **Note (saved settings on the robot):** dashboard settings (WPILib Preferences) are saved on
+> the roboRIO and survive reboots and redeploys. A value changed during testing stays until
+> someone changes it back. On the robot, the checklist now has you check the settings at the
+> start of the session and write down final values so they can be copied into the code
+> defaults. See `testCheckListStMarksRobotic.md` §2 for the start-of-session table and §6 for
+> the final-values table.
+
+- `testCheckListStMarksRobotic.md` also gained: the tolerance settings in §3.1/§3.2, the ShotLog
+  and vision settings in §3.5, the Fix 1 template and safety-lock steps in §5, and a
+  `Has Ball Sensor` = false check.
 
 ### 2026-12-20 — Fixes 10, 2, 1, 5 & 6 (code side)
 
@@ -1595,47 +1690,54 @@ P or add a minimum output.
 
 ---
 
-## TODO list (as of 2026-12-20 12:59 EST)
+## TODO list (as of 2026-12-20 13:32 EST)
 
-Open work after the 2026-12-20 code-side pass. **[HW]** = needs the robot; **[TEAM]** = needs a
-team or mentor decision; **[PIT]** = non-code task at an event.
+Open work after the 2026-12-20 passes. **[HW]** = needs the robot; **[TEAM]** = needs a team or
+mentor decision; **[PIT]** = non-code task at an event. Follow `testCheckListStMarksRobotic.md`
+on test day.
+
+**Done without the robot (2026-12-20, see the status log):** dashboard-tunable gates for
+Fixes 2 and 6; Fix 7 code behind DIO −1; Fix 9 Phase 9c unit tests; test-day prep (Fix 1
+snapshot template + inversion safety lock, Fix 5 ShotLog + vision tuning settings, updated
+checklist).
 
 **Robot validation of code-done fixes**
-- [ ] **[HW]** Fix 1: Tuner X flash snapshot of TalonFX 50–53, 40, 42 and CANcoder 41 →
-      `docs/motor-flash-snapshot-<date>.md` (Step 1.1).
-- [ ] **[HW]** Fix 1: reconcile the code configs with the snapshot, including per-motor
-      **inversion** (Step 1.2). Then set `ApplyCodeConfigs = true`, deploy, and confirm there
-      are no "Config apply FAILED" messages. Confirm the flywheel coasts and the arm soft
-      limits hold (Step 1.5).
-- [ ] **[HW]** Fix 2: confirm `Shooter/At Speed` behaves on the real flywheel, the feeder
-      pauses between balls, and grouping tightens. Tune the tolerance floor if it chatters.
-- [ ] **[HW]** Fix 3: confirm the flywheel is at speed when the feeder starts in a real auto.
-- [ ] **[HW]** Fix 4: check the arm and roller controls behave as before.
-- [ ] **[HW]** Fix 5: tape-measure `AutoPower/Distance to Target (m)` at the auto shot stops
-      (Left and Right). Watch for mid-path pose jumps; raise the translation std devs if needed.
+- [ ] **[HW]** Fix 1: fill in `docs/motor-flash-snapshot-TEMPLATE.md` (copy it per date) for
+      TalonFX 50–53, 40, 42 and CANcoder 41, including arm travel (Step 1.1).
+- [ ] Fix 1, off the robot after the snapshot: copy the inversion values into
+      `Constants.Motors.*Inverted` and reconcile the other configs (Step 1.2). Then set
+      `InversionFromSnapshot = true` and `ApplyCodeConfigs = true`, deploy, and run checklist §5.
+- [ ] **[HW]** Fix 2: confirm `Shooter/At Speed` on the real flywheel and the between-ball
+      pauses. Tune `Shots/AtSpeedTolFloorRPS` if the feeder chatters.
+- [ ] **[HW]** Fix 3: the flywheel is at speed when the feeder starts in a real auto.
+- [ ] **[HW]** Fix 4: arm and roller controls behave as before.
+- [ ] **[HW]** Fix 5: compare `ShotLog/Entries` distances with a tape measure at the auto shot
+      stops. If paths jump, tune `Vision/TranslationStdDevScale` / `MaxSpeedForUpdateMps`.
       If the pose is accurate, consider moving the Right autos back to pose-based `PrimeAndShoot`.
-- [ ] **[HW]** Fix 6: AimAndShoot from three field positions, on blue **and red**. Check
-      heading error, spin-up and volley. Confirm driver-2 A cancels it.
-- [ ] **[HW]** Fix 8: confirm `Preferences/Shots/*` appear and persist on the roboRIO.
-- [ ] **[HW]** Fixes 11–15: robot tests per their sections. Fix 14 (feedforwards) needs a
-      robot test to decide whether it helps.
-- [ ] **[HW]** Fix 10: feel the driver-1 rumble on a hub flip in a practice match with FMS or
-      the practice-mode timer.
+- [ ] **[HW]** Fix 6: AimAndShoot from three positions, blue **and red**. Tune
+      `Shots/AimStartTolDeg` / `AimHoldTolDeg` if needed.
+- [ ] **[HW]** Fix 8: `Preferences/Shots/*` present and persistent on the roboRIO.
+- [ ] **[HW]** Fixes 11–15: robot tests per their sections. Fix 14 (feedforwards): keep or drop.
+- [ ] **[HW]** Fix 10: feel the driver-1 rumble on a hub flip (FMS or the practice timer).
+- [ ] After tuning: copy the final Preference values back into the code defaults
+      (`TunableShots.DEFAULT_*`, `Vision` init values), so a fresh roboRIO gets them.
 
 **Decisions / design**
-- [ ] **[TEAM]** LeftNeutral/RightNeutral auto cancellation: choose option A1 / A2 / B / C (see
-      the 2026-12-20 "DECISION PENDING" entry). Then remove them from `KNOWN_CANCELLED`.
+- [ ] **[TEAM]** LeftNeutral/RightNeutral auto cancellation: choose A1 / A2 / B / C (see the
+      2026-12-20 "DECISION PENDING" entry). Then remove them from `KNOWN_CANCELLED`.
 - [ ] **[TEAM]** Four autos run past 15 s in sim (RightShootHuman 21.3 s, LeftDoubleSwipe
       18.8 s, RightDoubleSwipe 18.7 s, LeftShootDepot 15.4 s): shorten them, or confirm the
-      cut-off is intended.
+      cut-off is intended. A per-auto time breakdown can be prepared from the sim.
 
 **Remaining original fixes**
 - [ ] **[PIT]** Fix 10: R704 bandwidth audit. Cap the PhotonVision stream resolution/FPS so the
       total stays well under 7 Mbps.
-- [ ] Fix 7: beam-break sensing + shoot-until-empty. Blocked on the sensor hardware.
-- [ ] Fix 9: shoot-on-the-move (`ShotCalculator`). Stretch goal; needs real shot data for the LUT.
+- [ ] **[HW]** Fix 7: mount the beam break, set `Constants.Sensors.FeederBeamBreakDIO`, verify
+      `FeederBeamBreakBlockedIsLow`, then run a 3-ball auto. It should end early and move on.
+- [ ] Fix 9, Phases 9a/9b: real LUT from field data and launcher geometry from CAD, then
+      `AimAndShootMoving` on a separate branch. Only after Fixes 1–6 are validated on the robot.
 
 **Housekeeping**
 - [ ] Commit `CLAUDE.md` (untracked) if the team wants it in the repo.
-- [ ] Push `dcmp-beta-ma` once the team is ready. It has not been pushed.
-
+- [ ] Pull request `qmandev:dcmp-beta-ma` → `frc3566:dcmp-beta`, once the checklist passes and
+      the team agrees. Nothing has gone to the team repo yet.

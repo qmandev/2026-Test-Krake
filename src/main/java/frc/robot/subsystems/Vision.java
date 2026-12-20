@@ -44,6 +44,7 @@ import static edu.wpi.first.units.Units.Microseconds;
 import static edu.wpi.first.units.Units.Seconds;
 import edu.wpi.first.wpilibj.Alert;
 import edu.wpi.first.wpilibj.Alert.AlertType;
+import edu.wpi.first.wpilibj.Preferences;
 import edu.wpi.first.wpilibj.smartdashboard.Field2d;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
@@ -86,6 +87,10 @@ public class Vision extends SubsystemBase {
   public static VisionSystemSim visionSim;
   /** When true, only multi-tag pose estimates are accepted (Fix 5; enabled during auto). */
   private boolean multiTagOnly = false;
+  /** Fix 5 tuning: multiplier on vision x/y std devs (1.0 = unchanged; higher = gentler corrections). */
+  private static final String PREF_TRANSLATION_SCALE = "Vision/TranslationStdDevScale";
+  /** Fix 5 tuning: ignore vision while the robot moves faster than this, m/s (0 = off). */
+  private static final String PREF_MAX_SPEED = "Vision/MaxSpeedForUpdateMps";
   /**
    * Current pose from the pose estimator using wheel odometry.
    */
@@ -108,6 +113,8 @@ public class Vision extends SubsystemBase {
    */
   public Vision(Supplier<Pose2d> currentPose) {
     this.currentPose = currentPose;
+    Preferences.initDouble(PREF_TRANSLATION_SCALE, 1.0);
+    Preferences.initDouble(PREF_MAX_SPEED, 0.0);
     // this.field2d = field;
 
     if (Robot.isSimulation()) {
@@ -198,12 +205,28 @@ public class Vision extends SubsystemBase {
       SmartDashboard.putBoolean(cameraKey + "/Filtered Pose Available", poseEst.isPresent());
   anyFilteredAvailable |= poseEst.isPresent();
 
+      // Fix 5 tuning knobs (test prep). Defaults change nothing. If auto paths "jump" when vision
+      // corrects: raise Vision/TranslationStdDevScale (e.g. 2–4, gentler corrections) and/or set
+      // Vision/MaxSpeedForUpdateMps (e.g. 1.0) to accept vision only while moving slowly.
+      if (poseEst.isPresent()) {
+        double maxSpeed = Preferences.getDouble(PREF_MAX_SPEED, 0.0);
+        var speeds = swerveDrive.getState().Speeds;
+        double speed = Math.hypot(speeds.vxMetersPerSecond, speeds.vyMetersPerSecond);
+        if (maxSpeed > 0 && speed > maxSpeed) {
+          SmartDashboard.putString(cameraKey + "/Filter Reject Reason",
+              String.format("Moving too fast: %.2f > %.2f m/s", speed, maxSpeed));
+          poseEst = Optional.empty();
+        }
+      }
+
       if(poseEst.isPresent()){
         var pose = poseEst.get().estimatedPose.toPose2d();
+        double k = Preferences.getDouble(PREF_TRANSLATION_SCALE, 1.0);
+        var sd = camera.curStdDevs;
         swerveDrive.addVisionMeasurement(
               pose,
               poseEst.get().timestampSeconds,
-              camera.curStdDevs);
+              k == 1.0 ? sd : VecBuilder.fill(sd.get(0, 0) * k, sd.get(1, 0) * k, sd.get(2, 0)));
         SmartDashboard.putString(cameraKey + "/Filtered Pose", pose.toString());
       }
     }

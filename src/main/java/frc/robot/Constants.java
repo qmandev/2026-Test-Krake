@@ -6,6 +6,8 @@ package frc.robot;
 
 import org.photonvision.simulation.SimCameraProperties;
 
+import com.ctre.phoenix6.signals.InvertedValue;
+
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.util.Units;
 
@@ -43,6 +45,23 @@ public final class Constants {
      */
     public static final boolean ApplyCodeConfigs = false;
 
+    /**
+     * Fix 1 safety interlock. Set true ONLY after the per-motor {@code *Inverted} values below
+     * have been copied from the Tuner X flash snapshot. While false, configs are never applied,
+     * even if {@link #ApplyCodeConfigs} is true; an error is reported to the DS instead.
+     */
+    public static final boolean InversionFromSnapshot = false;
+
+    // Per-motor inversion: PLACEHOLDERS (Phoenix default) until copied from the snapshot.
+    // Fill in from docs/motor-flash-snapshot-<date>.md, then set InversionFromSnapshot = true.
+    public static final InvertedValue ShooterLeftInverted = InvertedValue.CounterClockwise_Positive;
+    public static final InvertedValue ShooterRightInverted = InvertedValue.CounterClockwise_Positive;
+    public static final InvertedValue IndexerLeftInverted = InvertedValue.CounterClockwise_Positive;
+    public static final InvertedValue IndexerRightInverted = InvertedValue.CounterClockwise_Positive;
+    public static final InvertedValue IntakeRollerInverted = InvertedValue.CounterClockwise_Positive;
+    /** Arm inversion was already set in code (Clockwise_Positive) before Fix 1. Confirm it against the snapshot. */
+    public static final InvertedValue IntakeArmInverted = InvertedValue.Clockwise_Positive;
+
   }
 
   public static class Arm{
@@ -66,6 +85,20 @@ public final class Constants {
 
     public static final double ForwardSoftLimitRotations = 0.45;
     public static final double ReverseSoftLimitRotations = -0.05;
+  }
+
+  /** PerformanceFix Fix 7: feeder beam break. */
+  public static class Sensors {
+    /**
+     * DIO port of the feeder beam break. -1 = not installed: no sensor is created, and every
+     * shoot command keeps its fixed duration (behavior unchanged). Set the real port once
+     * electrical mounts the sensor, then verify {@link #FeederBeamBreakBlockedIsLow} on the robot.
+     */
+    public static final int FeederBeamBreakDIO = -1;
+    /** Most beam breaks read LOW (false) when a ball blocks the beam. Verify polarity on the robot. */
+    public static final boolean FeederBeamBreakBlockedIsLow = true;
+    /** Shoot-until-empty: end once feeding and no ball seen at the beam for this long (s). */
+    public static final double ShootUntilEmptyTimeoutS = 0.5;
   }
 
   public static class Climber{

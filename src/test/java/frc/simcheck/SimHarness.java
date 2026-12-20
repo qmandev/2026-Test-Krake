@@ -12,6 +12,7 @@ import java.util.function.Supplier;
 import edu.wpi.first.hal.AllianceStationID;
 import edu.wpi.first.hal.HAL;
 import edu.wpi.first.math.geometry.Pose2d;
+import edu.wpi.first.wpilibj.Preferences;
 import edu.wpi.first.wpilibj.simulation.DriverStationSim;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
@@ -19,6 +20,7 @@ import edu.wpi.first.wpilibj2.command.Commands;
 import frc.robot.Robot;
 import frc.robot.RobotContainer;
 import frc.robot.subsystems.CommandSwerveDrivetrain;
+import frc.robot.util.TunableShots;
 
 /**
  * Shared harness for the opt-in, real-time robot simulation tests ({@code @Tag("sim")}).
@@ -48,6 +50,7 @@ public abstract class SimHarness {
     ds(false, false, AllianceStationID.Blue1);
 
     robot = new Robot();
+    resetTunablesToDefaults();
     Field f = Robot.class.getDeclaredField("m_robotContainer");
     f.setAccessible(true);
     rc = (RobotContainer) f.get(robot);
@@ -61,6 +64,28 @@ public abstract class SimHarness {
     rt.setDaemon(true);
     rt.start();
     sleep(3.0);
+  }
+
+  /**
+   * The sim persists WPILib Preferences to networktables.json between runs, so a test that changed
+   * a tunable (and was interrupted, or exited before the restore was flushed) would leak it into
+   * the next run. Every run starts from the code defaults.
+   */
+  static void resetTunablesToDefaults() {
+    Preferences.setDouble("Shots/AutonomousRPS", TunableShots.DEFAULT_AUTONOMOUS);
+    Preferences.setDouble("Shots/TrenchRPS", TunableShots.DEFAULT_TRENCH);
+    Preferences.setDouble("Shots/SwipeRPS", TunableShots.DEFAULT_SWIPE);
+    Preferences.setDouble("Shots/CenterRPS", TunableShots.DEFAULT_CENTER);
+    Preferences.setDouble("Shots/TeleopScoreRPS", TunableShots.DEFAULT_TELEOP_SCORE);
+    Preferences.setDouble("Shots/TeleopPassRPS", TunableShots.DEFAULT_TELEOP_PASS);
+    Preferences.setDouble("Shots/FeederRPS", TunableShots.DEFAULT_FEEDER);
+    Preferences.setDouble("Shots/FixedFeederRPS", TunableShots.DEFAULT_FIXED_FEEDER);
+    Preferences.setDouble("Shots/AtSpeedTolFloorRPS", TunableShots.DEFAULT_AT_SPEED_FLOOR);
+    Preferences.setDouble("Shots/AtSpeedTolFraction", TunableShots.DEFAULT_AT_SPEED_FRACTION);
+    Preferences.setDouble("Shots/AimStartTolDeg", TunableShots.DEFAULT_AIM_START);
+    Preferences.setDouble("Shots/AimHoldTolDeg", TunableShots.DEFAULT_AIM_HOLD);
+    Preferences.setDouble("Vision/TranslationStdDevScale", 1.0);
+    Preferences.setDouble("Vision/MaxSpeedForUpdateMps", 0.0);
   }
 
   static void shutdown() throws InterruptedException {

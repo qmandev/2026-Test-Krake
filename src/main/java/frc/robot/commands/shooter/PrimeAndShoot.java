@@ -8,7 +8,10 @@ import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.Command;
 import frc.robot.subsystems.IntakeRoller;
 import frc.robot.subsystems.Shooter;
+import frc.robot.Constants;
+import frc.robot.util.BallCounter;
 import frc.robot.util.FeedGate;
+import frc.robot.util.ShotLog;
 import frc.robot.util.TunableShots;
 
 public class PrimeAndShoot extends Command {
@@ -20,6 +23,8 @@ public class PrimeAndShoot extends Command {
     private double shootTime = 5.0;
     private final Timer timer = new Timer();
     private FeedGate feedGate;
+    /** Command-timer time when the feeder first ran; -1 = not yet (Fix 7). */
+    private double firstFeedT = -1;
 
     public PrimeAndShoot(Shooter shooter, IntakeRoller intake, Supplier<Pose2d> robotPose, Supplier<Translation2d> targetTranslation, double primeTime, double shootTime) {
         this.shooter = shooter;
@@ -44,10 +49,12 @@ public class PrimeAndShoot extends Command {
     @Override
     public void initialize() {
         System.out.println("Prime And Shoot Command Initialized");
+        ShotLog.recordShotStart("PrimeAndShoot (pose-based)");
         timer.reset();
         timer.start();
         feedGate = FeedGate.forPrimeTime(primeTime);
         feedGate.reset(0);
+        firstFeedT = -1;
         double distance = robotPose.get().getTranslation().getDistance(targetTranslation.get());
         shooter.autoPower(distance); // Initial spin-up
         intake.rollerIn(70);
@@ -61,6 +68,7 @@ public class PrimeAndShoot extends Command {
         // Fix 2: feed only while the flywheel is at speed (pauses during between-ball dips),
         // with fallbacks so an auto can't dead-stall — see FeedGate.
         if (feedGate.shouldFeed(timer.get(), shooter.isUpperAtSpeed())) {
+            if (firstFeedT < 0) firstFeedT = timer.get();
             shooter.setLowerPower(TunableShots.feeder()); // Fix 8 tunable
         } else {
             shooter.stopLower();
@@ -77,6 +85,14 @@ public class PrimeAndShoot extends Command {
 
     @Override
     public boolean isFinished() {
+        // Fix 7 shoot-until-empty: with a beam break installed, end once the feeder has run and
+        // no ball has been seen for Constants.Sensors.ShootUntilEmptyTimeoutS. Without a sensor
+        // this is always false, and primeTime + shootTime remains the (fallback) duration.
+        if (firstFeedT >= 0 && BallCounter.shouldEndEarly(shooter.hasBallSensor(),
+                timer.get() - firstFeedT, shooter.getTimeSinceLastBallSeconds(),
+                Constants.Sensors.ShootUntilEmptyTimeoutS)) {
+            return true;
+        }
         return timer.get() > (primeTime + shootTime);
     }
 }

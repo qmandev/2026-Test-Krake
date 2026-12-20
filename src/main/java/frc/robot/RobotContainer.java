@@ -44,6 +44,7 @@ import frc.robot.subsystems.IntakeArm;
 import frc.robot.subsystems.IntakeRoller;
 import frc.robot.subsystems.Shooter;
 import frc.robot.subsystems.Vision;
+import frc.robot.util.ShotLog;
 import frc.robot.util.TunableShots;
 
 public class RobotContainer {
@@ -80,6 +81,7 @@ public class RobotContainer {
 
     public RobotContainer() {
         TunableShots.init(); // publish Preferences/Shots/* at boot
+        ShotLog.setPoseSupplier(drivetrain::getPose);   // Fix 5 test prep
         if(Utils.isSimulation()){
             // FuelPhysicsSim ballSim = new FuelPhysicsSim("Sim/Fuel");
             // ballSim.enable();
