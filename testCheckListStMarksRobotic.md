@@ -25,18 +25,20 @@ Commits on `dcmp-beta-ma` on top of the team's `dcmp-beta`:
 | `406f2b9` | Design doc, PerformanceFix plan, CLAUDE.md | yes |
 | `bb2cb80` | Clean up unused files | yes |
 | `f617070` | Add back design/performance docs | yes |
-| `f2f55c3` | **Fixes 11–14:** stale vision poses, red-alliance HeadToAngle, DriveToPoseNew requirements, PathPlanner feedforwards, 4 `.path` files (Rotation2d error) | **no, local only** |
-| `8ab921b` | Opt-in sim regression test for Fixes 11–13 | **no** |
-| `40f69ed` | **Fix 15:** HeadToAngle stalls short of target | **no** |
-| `544f811` | **Fixes 3, 4, 8:** AutoPrime spins flywheel, Intake → IntakeArm/IntakeRoller, tunable shot speeds | **no** |
-| `72e2ea0` | Docs: Neutral-auto cancellation, decision deferred | **no** |
-| `190bf9a` | **Fixes 10, 2, 1, 5, 6:** hub-active tracker + rumble, at-speed feed gate, motor configs (gated OFF), vision in auto, AimAndShoot | **no** |
-| *(this file)* | Test-day checklist | **no** |
+| `f2f55c3` | **Fixes 11–14:** stale vision poses, red-alliance HeadToAngle, DriveToPoseNew requirements, PathPlanner feedforwards, 4 `.path` files (Rotation2d error) | yes (2026-12-20) |
+| `8ab921b` | Opt-in sim regression test for Fixes 11–13 | yes (2026-12-20) |
+| `40f69ed` | **Fix 15:** HeadToAngle stalls short of target | yes (2026-12-20) |
+| `544f811` | **Fixes 3, 4, 8:** AutoPrime spins flywheel, Intake → IntakeArm/IntakeRoller, tunable shot speeds | yes (2026-12-20) |
+| `72e2ea0` | Docs: Neutral-auto cancellation, decision deferred | yes (2026-12-20) |
+| `190bf9a` | **Fixes 10, 2, 1, 5, 6:** hub-active tracker + rumble, at-speed feed gate, motor configs (gated OFF), vision in auto, AimAndShoot | yes (2026-12-20) |
+| `8403ede` | Test-day checklist (this file) | yes (2026-12-20) |
 
-> **Before test day:** the fix commits exist only on the development Mac. To deploy from the
-> robot laptop, push `dcmp-beta-ma` to the fork first, or deploy from the development Mac.
-> Nothing has been merged into the team repo. Open a pull request from
-> `qmandev:dcmp-beta-ma` into `frc3566:dcmp-beta` only after this checklist passes.
+> **Status (2026-12-20):** every commit above has been pushed to the **fork's** `dcmp-beta-ma`,
+> so the robot laptop can get it with
+> `git fetch https://github.com/qmandev/2026-Test-Krake.git dcmp-beta-ma`, or by cloning the
+> fork and checking out `dcmp-beta-ma`. **Nothing has been pushed or merged to the team repo**
+> `frc3566/2026-Test-Kraken`. Open a pull request from `qmandev:dcmp-beta-ma` into
+> `frc3566:dcmp-beta` only after this checklist passes and the team agrees.
 
 ---
 
