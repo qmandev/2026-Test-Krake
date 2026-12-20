@@ -75,17 +75,17 @@ public class Vision extends SubsystemBase {
   /**
    * Maximum rotation difference in degrees between vision pose estimates and current odometry pose, prevent "other side" issues
    */
-  private final double maximumRotationDifferenceDeg = 180;
+  // Fix 5: was 180, which never rejected anything. Note: a frame is rejected if odometry heading
+  // is off by more than this — the robot must start with a correct heading (auto's resetOdom,
+  // or seedFieldCentric facing the right way) for vision to be accepted.
+  private final double maximumRotationDifferenceDeg = 35;
   /**
    * 
    * Photon Vision Simulation
    */
   public static VisionSystemSim visionSim;
-  /**
-   * Count of times that the odom thinks we're more than 10meters away from the
-   * april tag.
-   */
-  private double longDistangePoseEstimationCount = 0;
+  /** When true, only multi-tag pose estimates are accepted (Fix 5; enabled during auto). */
+  private boolean multiTagOnly = false;
   /**
    * Current pose from the pose estimator using wheel odometry.
    */
@@ -171,6 +171,16 @@ public class Vision extends SubsystemBase {
     return poseEstimationEnabled;
   }
 
+  /** When true, only multi-tag pose estimates are accepted (used during auto). */
+  public void setMultiTagOnly(boolean enabled) {
+    multiTagOnly = enabled;
+    SmartDashboard.putBoolean("Vision/MultiTagOnly", enabled);
+  }
+
+  public boolean isMultiTagOnly() {
+    return multiTagOnly;
+  }
+
   public void updatePoseEstimation(CommandSwerveDrivetrain swerveDrive) {
     if (!poseEstimationEnabled) { return; }
     boolean anyPoseAvailable = false;
@@ -183,7 +193,7 @@ public class Vision extends SubsystemBase {
       SmartDashboard.putBoolean(cameraKey + "/Pose Estimation Available", poseEst.isPresent());
   anyPoseAvailable |= poseEst.isPresent();
 
-      poseEst = filterPose(poseEst, camera.name());
+      poseEst = filterPose(poseEst, camera);
 
       SmartDashboard.putBoolean(cameraKey + "/Filtered Pose Available", poseEst.isPresent());
   anyFilteredAvailable |= poseEst.isPresent();
@@ -232,7 +242,8 @@ public class Vision extends SubsystemBase {
       
    
 
-  private Optional<EstimatedRobotPose> filterPose(Optional<EstimatedRobotPose> pose, String cameraName) {
+  private Optional<EstimatedRobotPose> filterPose(Optional<EstimatedRobotPose> pose, Cameras camera) {
+    String cameraName = camera.name();
     if (pose.isEmpty()) {
       String cameraKey = "Vision/" + cameraName;
       SmartDashboard.putString(cameraKey + "/Filter Reject Reason", "No pose estimate");
@@ -242,12 +253,22 @@ public class Vision extends SubsystemBase {
 
   String cameraKey = "Vision/" + cameraName;
 
-  // Keep only targets whose ambiguity is below the threshold.
-  // Use a looser threshold (0.25) when multiple tags are in view; otherwise 0.15.
+  // Fix 5: judge the frame by the solve PhotonVision actually used, not by how many tags are in
+  // view. With several tags visible, the estimator can still fall back to a single-tag
+  // (LOWEST_AMBIGUITY) solve, and that pose rests on one tag.
+  boolean isMultiTagSolve = pose.get().strategy == PoseStrategy.MULTI_TAG_PNP_ON_COPROCESSOR;
+  SmartDashboard.putBoolean(cameraKey + "/Multi-Tag Solve", isMultiTagSolve);
+
+  // Fix 5: in multi-tag-only mode (auto), single-tag solves are rejected outright.
+  if (multiTagOnly && !isMultiTagSolve) {
+    SmartDashboard.putString(cameraKey + "/Filter Reject Reason", "MultiTagOnly: single tag");
+    return Optional.empty();
+  }
+
+  // Ambiguity thresholds: 0.25 for a multi-tag solve, 0.15 for a single-tag solve.
   double multiTagAmbiguity = 0.25;
   double singleTagAmbiguity = maximumAmbiguity; // 0.15 by default
-  boolean multipleTagsInView = pose.get().targetsUsed.size() > 1;
-  double activeThreshold = multipleTagsInView ? multiTagAmbiguity : singleTagAmbiguity;
+  double activeThreshold = isMultiTagSolve ? multiTagAmbiguity : singleTagAmbiguity;
 
   // Targets with ambiguity < 0 are ignored by PhotonVision (multi-tag result);
   // we pass those through unconditionally since they have no ambiguity value.
@@ -280,19 +301,21 @@ public class Vision extends SubsystemBase {
     //   targetIndex++;
     // }
 
+    // Fix 5 (deviation from the plan's "reject if ANY target is ambiguous", measured in sim to
+    // reject ~100 % of frames — see PerformanceFix.md status log 2026-12-20):
+    //  - Per-tag ambiguity measures the single-tag planar-flip risk. A single-tag solve uses the
+    //    lowest-ambiguity target, so reject it when even that target is ambiguous.
+    //  - A multi-tag PnP solve has no single-tag flip, and with 4+ tags in view at least one
+    //    is nearly always above 0.25. Reject only when EVERY tag is ambiguous (same as before).
+    // The old code also rebuilt an EstimatedRobotPose with only the "good" targets, which
+    // changed nothing (the pose and std devs came from all targets). That misleading rebuild is gone.
     if (goodTargets.isEmpty()) {
-    SmartDashboard.putString(cameraKey + "/Filter Reject Reason",
-      "All targets above ambiguity threshold (" + activeThreshold + ")");
+      SmartDashboard.putString(cameraKey + "/Filter Reject Reason",
+        (isMultiTagSolve ? "Multi-tag: all targets" : "Single-tag: best target")
+          + " above ambiguity threshold (" + activeThreshold + ")");
       return Optional.empty();
     }
-
-    // Rebuild the pose with only the passing targets so that downstream
-    // std-dev calculations reflect only trustworthy observations.
-    var filtered = new EstimatedRobotPose(
-        pose.get().estimatedPose,
-        pose.get().timestampSeconds,
-        goodTargets,
-        pose.get().strategy);
+    var filtered = pose.get();
 
     // Reject if the vision heading is more than 90 degrees off from current odometry heading.
     double rotationDiffDeg = Math.abs(
@@ -309,17 +332,18 @@ public class Vision extends SubsystemBase {
     double poseDiffTag = PhotonUtils.getDistanceToPose(currentPose.get(), filtered.estimatedPose.toPose2d());
     SmartDashboard.putNumber(cameraKey + "/Distance to Odometry Pose", poseDiffTag);
     if (poseDiffTag > 3.5) {
-      longDistangePoseEstimationCount++;
-      SmartDashboard.putNumber(cameraKey + "/Long Distance Pose Count", longDistangePoseEstimationCount);
+      // Fix 5: per-camera counter (was shared by all three cameras).
+      camera.longDistancePoseCount++;
+      SmartDashboard.putNumber(cameraKey + "/Long Distance Pose Count", camera.longDistancePoseCount);
       // Allow through only after many consecutive far readings (robot may be genuinely lost)
-      if (longDistangePoseEstimationCount < 30) {
+      if (camera.longDistancePoseCount < 30) {
         SmartDashboard.putBoolean(cameraKey + "/Pose Too Far", true);
         SmartDashboard.putString(cameraKey + "/Filter Reject Reason", "Pose Too Far: " + poseDiffTag);
         return Optional.empty();
       }
     } else {
-      longDistangePoseEstimationCount = 0;
-      SmartDashboard.putNumber(cameraKey + "/Long Distance Pose Count", longDistangePoseEstimationCount);
+      camera.longDistancePoseCount = 0;
+      SmartDashboard.putNumber(cameraKey + "/Long Distance Pose Count", camera.longDistancePoseCount);
       SmartDashboard.putBoolean(cameraKey + "/Pose Too Far", false);
     }
 
@@ -482,6 +506,10 @@ public class Vision extends SubsystemBase {
         VecBuilder.fill(0.75, 0.75, Units.degreesToRadians(360)), VecBuilder.fill(0.5, 0.5, Units.degreesToRadians(360)));
 
     
+    /**
+     * Consecutive vision estimates more than 3.5 m from odometry, for THIS camera (Fix 5).
+     */
+    public double longDistancePoseCount = 0;
     /**
      * Latency alert to use when high latency is detected.
      */

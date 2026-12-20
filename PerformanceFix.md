@@ -69,7 +69,7 @@ reset at an event yields an unconfigured motor.
       **inversion** on shooter/indexer/roller, any ramps) must be **added** to the code
       config objects. The code object must become a complete device description
       (see Global rule 2).
-- [ ] Two deliberate deviations from flash (make these, and only these, on purpose):
+- [x] Two deliberate deviations from flash (make these, and only these, on purpose):
       - Flywheel + indexer `MotorOutput.NeutralMode` = **`NeutralModeValue.Coast`**
         (currently `Brake` in the dead code — braking a flywheel dumps energy and stresses
         the belt). Keep the **arm** in `Brake`.
@@ -106,7 +106,7 @@ public final class PhoenixUtil {
 
 ### Step 1.4 — Enable the applies
 
-- [ ] In `Shooter.java`, replace the commented block
+- [x] In `Shooter.java`, replace the commented block
 
   ```java
   // ShooterLeft.getConfigurator().apply(upperMotorConfig, 0.05);
@@ -127,19 +127,19 @@ public final class PhoenixUtil {
   Note: if left and right motors have **different inversion** in flash, you need per-motor
   config objects (clone the config, set `MotorOutput.Inverted` per side). Check the
   snapshot. The `StrictFollower` calls that follow must stay **after** the config applies.
-- [ ] In `Intake.java`: enable `armLeaderMotor.getConfigurator().apply(armConfig)` (wrapped
+- [x] In `Intake.java`: enable `armLeaderMotor.getConfigurator().apply(armConfig)` (wrapped
       in `tryUntilOk`). For the roller, the existing `rollerConfig` is only a `Slot0Configs`;
       build a full `TalonFXConfiguration` for the roller from the snapshot (inversion,
       current limits, neutral mode, Slot0) and apply that instead.
-- [ ] Add a supply-current limit to the **roller** and **arm** configs if flash doesn't have
+- [x] Add a supply-current limit to the **roller** and **arm** configs if flash doesn't have
       one (suggested: 40 A supply, matching the brownout mitigation intent of commit
       `cc85063`). Record what you chose.
-- [ ] Resolve the stale comment `//TODO: DO NOT USE VALUES, USE FILE CONFIG INSTEAD` —
+- [x] Resolve the stale comment `//TODO: DO NOT USE VALUES, USE FILE CONFIG INSTEAD` —
       delete it and replace with a comment pointing to the snapshot doc.
 
 ### Step 1.5 — Verify
 
-- [ ] `./gradlew build` passes.
+- [x] `./gradlew build` passes.
 - [ ] **[HW-TEST]** Deploy. Confirm in Tuner X that device configs now match the snapshot
       (plus the two deliberate deviations). Drive, intake, and shoot; behavior must be
       unchanged except the flywheel now coasts down slowly when stopped.
@@ -159,13 +159,13 @@ on a timer, not on the flywheel actually being at speed.
 
 ### Step 2.1 — Track the commanded setpoint in `Shooter`
 
-- [ ] Add a field: `private double upperSetpointRps = 0;`
-- [ ] In `setUpperPower(double rps)`: add `upperSetpointRps = rps;` before the `setControl`.
-- [ ] In `stopUpper()`: add `upperSetpointRps = 0;`.
+- [x] Add a field: `private double upperSetpointRps = 0;`
+- [x] In `setUpperPower(double rps)`: add `upperSetpointRps = rps;` before the `setControl`.
+- [x] In `stopUpper()`: add `upperSetpointRps = 0;`.
 
 ### Step 2.2 — Fix the velocity getter and add the gate
 
-- [ ] Replace the body of `getUpperVelocity()`:
+- [x] Replace the body of `getUpperVelocity()`:
 
   ```java
   /** Measured flywheel velocity in rotations per second (leader motor). */
@@ -192,7 +192,7 @@ on a timer, not on the flywheel actually being at speed.
   ⚠️ Search the codebase for other callers of `getUpperVelocity()` (`grep -rn
   getUpperVelocity src/`) — as of `84b56a0` the only caller is the LT binding in
   `RobotContainer`; if more appeared since, re-check each one's threshold semantics.
-- [ ] Add to `periodic()`:
+- [x] Add to `periodic()`:
       `SmartDashboard.putBoolean("Shooter/At Speed", isUpperAtSpeed());`
       `SmartDashboard.putNumber("Shooter/Setpoint (rps)", upperSetpointRps);`
 
@@ -232,7 +232,7 @@ and is the main accuracy win.
 
 ### Step 2.5 — Verify
 
-- [ ] `./gradlew build` passes.
+- [x] `./gradlew build` passes.
 - [ ] **[HW-TEST]** On robot: command X (50 RPS) on driver 2, watch `Shooter/At Speed` go
       true only after spin-up; hold LT — feeder must not start until at-speed. Shoot a
       3+ ball volley and confirm the feeder visibly pauses between balls and grouping
@@ -382,8 +382,8 @@ counter is shared by all three cameras.
 
 ### Step 5.1 — Per-camera lost counter
 
-- [ ] In the `Cameras` enum, add a field `public double longDistancePoseCount = 0;`
-- [ ] In `filterPose(...)`, the counter logic currently uses the subsystem-level
+- [x] In the `Cameras` enum, add a field `public double longDistancePoseCount = 0;`
+- [x] In `filterPose(...)`, the counter logic currently uses the subsystem-level
       `longDistangePoseEstimationCount`. `filterPose` receives only the camera *name* —
       change its signature to take the `Cameras camera` enum instead of `String cameraName`
       (derive `cameraName = camera.name()` inside; update the single call site in
@@ -392,7 +392,7 @@ counter is shared by all three cameras.
 
 ### Step 5.2 — Make the ambiguity filter reject contaminated frames
 
-- [ ] In `filterPose`, find the block that builds `goodTargets` and then constructs
+- [x] In `filterPose`, find the block that builds `goodTargets` and then constructs
       `var filtered = new EstimatedRobotPose(pose.get().estimatedPose, ...)`.
       Change the policy from "rebuild with good targets" to "reject the frame if any used
       target is bad":
@@ -410,12 +410,12 @@ counter is shared by all three cameras.
 
   Keep the existing dashboard logging of good/total counts above it. Delete the
   now-dead `goodTargets.isEmpty()` branch and the `new EstimatedRobotPose(...)` rebuild.
-- [ ] Change `private final double maximumRotationDifferenceDeg = 180;` → `= 35;`.
+- [x] Change `private final double maximumRotationDifferenceDeg = 180;` → `= 35;`.
       (The rotation-vs-odometry gate directly below the ambiguity code now actually works.)
 
 ### Step 5.3 — Multi-tag-only mode for autonomous
 
-- [ ] Add to `Vision`:
+- [x] Add to `Vision`:
 
   ```java
   /** When true, only multi-tag pose estimates are accepted (used during auto). */
@@ -426,7 +426,7 @@ counter is shared by all three cameras.
   }
   ```
 
-- [ ] At the top of `filterPose`, after the empty-check, add:
+- [x] At the top of `filterPose`, after the empty-check, add:
 
   ```java
   if (multiTagOnly && pose.get().targetsUsed.size() < 2) {
@@ -435,7 +435,7 @@ counter is shared by all three cameras.
   }
   ```
 
-- [ ] In `Robot.java`:
+- [x] In `Robot.java`:
       - `autonomousInit()`: add `m_robotContainer.vision.setMultiTagOnly(true);`
       - `autonomousPeriodic()`: replace the commented-out line with a live call:
         `m_robotContainer.vision.updatePoseEstimation(m_robotContainer.drivetrain);`
@@ -444,7 +444,7 @@ counter is shared by all three cameras.
 
 ### Step 5.4 — Verify
 
-- [ ] `./gradlew build`; `./gradlew simulateJava` — in the sim GUI, run an auto and watch
+- [x] `./gradlew build`; `./gradlew simulateJava` — in the sim GUI, run an auto and watch
       `Vision/<cam>/Filtered Pose Available`: single-tag frames must be rejected during
       auto (`Filter Reject Reason` = "MultiTagOnly: single tag") and accepted again in teleop.
 - [ ] **[HW-TEST]** On the practice field: run Left and Right shooting autos and compare
@@ -594,7 +594,7 @@ compare against it on red.
 
 ### Step 6.2 — Bind it
 
-- [ ] In `RobotContainer.configureBindings()`, replace the `firstDriver.a().whileTrue(new
+- [x] In `RobotContainer.configureBindings()`, replace the `firstDriver.a().whileTrue(new
       TurnToHub(...))` binding with:
 
   ```java
@@ -605,12 +605,12 @@ compare against it on red.
   ```
 
   Keep `TurnToHub` and the LT feed binding intact as the fallback path — do not delete them.
-- [ ] Note in the commit message that driver 2's X/B fixed-power modes remain untouched as
+- [x] Note in the commit message that driver 2's X/B fixed-power modes remain untouched as
       the manual fallback.
 
 ### Step 6.3 — Verify
 
-- [ ] `./gradlew build`; sim boot clean (requirement conflicts would throw here — `AimAndShoot`
+- [x] `./gradlew build`; sim boot clean (requirement conflicts would throw here — `AimAndShoot`
       requires `shooter`, and driver 2's Y (`AutoPower`) also requires `shooter`; that is
       *fine* because they are separate bindings, not one composition — last-scheduled wins).
 - [ ] **[HW-TEST]**: from three field positions, hold A with balls loaded — robot must snap
@@ -798,7 +798,7 @@ must remember the alternation themselves.
 
 ### Steps
 
-- [ ] In `RobotContainer`, add a rumble passthrough (the controllers are private fields —
+- [x] In `RobotContainer`, add a rumble passthrough (the controllers are private fields —
       search for `firstDriver`):
 
   ```java
@@ -808,7 +808,7 @@ must remember the alternation themselves.
   }
   ```
 
-- [ ] In `Robot.java`, add fields and a `setHubStatus()` method (call it from
+- [x] In `Robot.java`, add fields and a `setHubStatus()` method (call it from
       `teleopPeriodic()` right next to the existing `setTeleopShifts()` call):
 
   ```java
@@ -846,7 +846,7 @@ must remember the alternation themselves.
   }
   ```
 
-- [ ] **Gotchas for whoever implements this:**
+- [x] **Gotchas for whoever implements this:**
       - `getMatchTime()` returns **-1** with no FMS/practice-mode DS attached — the `t >= 0`
         guard above keeps hub state defaulting to *active* in the shop. Never use this
         value for control decisions, display/strategy only.
@@ -854,7 +854,7 @@ must remember the alternation themselves.
         default-active path.
       - Do **not** gate the shooter on `ourHubActive` in code — referees/HUB lights are
         ground truth; this is a driver cue, not an interlock.
-- [ ] Verify in sim: `./gradlew simulateJava` → sim GUI **DS → Game Data** field, type `B`,
+- [x] Verify in sim: `./gradlew simulateJava` → sim GUI **DS → Game Data** field, type `B`,
       set alliance Blue, enable Teleop with the sim match timer running → confirm
       `Teleop/Our Hub Active` flips at 105/80/55/30 s and is `false` during Shift 1
       (Blue won auto → Blue inactive first).
@@ -957,16 +957,16 @@ while RT / Y / X is held.
 
 | Fix | Description | Status |
 |-----|-------------|--------|
-| 1 | Motor configs applied in code | ☐ |
-| 2 | Real velocity + at-speed feed gate | ☐ |
+| 1 | Motor configs applied in code | ◐ code done behind `ApplyCodeConfigs=false`; flash snapshot + HW test pending |
+| 2 | Real velocity + at-speed feed gate | ◐ sim ✔, HW tuning pending |
 | 3 | AutoPrime spins flywheel; dup registration removed | ◐ sim ✔, HW timing test pending |
 | 4 | IntakeArm/IntakeRoller split + requirements | ◐ sim ✔, HW sanity pending |
-| 5 | Vision in auto + real filters | ☐ |
-| 6 | AimAndShoot supercommand | ☐ |
+| 5 | Vision in auto + real filters | ◐ sim ✔ (ambiguity rule revised), HW test pending |
+| 6 | AimAndShoot supercommand | ◐ sim ✔, HW test pending |
 | 7 | Beam break (flagged, HW-blocked) | ☐ |
 | 8 | Tunable shot constants | ◐ sim ✔, verify Preferences on RIO |
 | 9 | Shoot-on-the-move (stretch) | ☐ |
-| 10 | Hub-active tracker + rumble cue + bandwidth audit | ☐ |
+| 10 | Hub-active tracker + rumble cue + bandwidth audit | ◐ code + sim ✔; bandwidth audit (pit) pending |
 | 11 | Stop re-fusing stale vision poses | ◐ sim ✔, HW test pending |
 | 12 | HeadToAngle red-alliance translation | ◐ sim ✔, HW test pending |
 | 13 | DriveToPoseNew requires drivetrain | ◐ sim ✔, HW test pending |
@@ -1001,7 +1001,198 @@ from robot code; it does not exercise the behavior.
 | 8 | Shot speeds hard-coded (now `Preferences/Shots/*`) | ◐ | ✔ 2026-12-19 | ✔ | ✔ A/B | ☐ |
 | — | **NEW:** LeftNeutral/RightNeutral autos cancelled by `TrigArmDown` (0.07 s) and `TrigPrimeAndShoot` (5.5) markers | ⏸ **deferred** — team + mentor to choose an option (see 2026-12-20 entry) | — | — | reproduced | ☐ |
 | — | **NEW:** 4 autos run past 15 s in sim | ☐ open — review paths | — | — | reproduced | ☐ |
-| 1, 2, 5–7, 9, 10 | Original plan (see above) | ☐ | — | — | — | — |
+| 10 | No hub-active cue for drivers (hub alternation) | ◐ | ✔ 2026-12-20 | ✔ | ✔ | ☐ |
+| 2 | Fake flywheel velocity (duty × 100); timer-only feeding | ◐ | ✔ 2026-12-20 | ✔ | ✔ | ☐ |
+| 1 | Motor configs never applied from code | ◐ gated off | ✔ 2026-12-20 | ✔ | ✔ boot (flag on & off) | ☐ needs flash snapshot |
+| 5 | No vision in auto; filters that never reject | ◐ | ✔ 2026-12-20 | ✔ | ✔ A/B | ☐ |
+| 6 | Shot needs 3 inputs across 2 drivers | ◐ | ✔ 2026-12-20 | ✔ | ✔ | ☐ |
+| 7, 9 | Original plan (see above): 7 blocked on hardware, 9 stretch | ☐ | — | — | — | — |
+
+### 2026-12-20 — Fixes 10, 2, 1, 5 & 6 (code side)
+
+#### Departures from the original plan (summary)
+
+The detailed reasons and measurements are in the per-fix notes below.
+
+| Fix | Plan said | Implemented instead | Why |
+|---|---|---|---|
+| 5 | Reject a frame if **any** used target is above the ambiguity threshold | Single-tag solve: reject if its **best** target is ≥ 0.15. Multi-tag solve: reject only if **every** target is ≥ 0.25 (the pre-fix behavior). The misleading `EstimatedRobotPose` rebuild is removed. | In sim the plan's rule rejected almost every frame, even in teleop. Multi-tag frames see 4–11 tags and nearly always include one above 0.25. Per-tag ambiguity measures single-tag flip risk, which a multi-tag solve doesn't have. |
+| 5 | Multi-tag-only = `targetsUsed.size() >= 2` | Multi-tag-only = `strategy == MULTI_TAG_PNP_ON_COPROCESSOR` | With several tags visible, the estimator can still fall back to a single-tag (`LOWEST_AMBIGUITY`) solve, so a tag count would let single-tag poses through. |
+| 2 | Fallback: feed anyway once `timer > 2 × primeTime` | `FeedGate`: never before 0.5 × prime; feed while at speed; if never at speed, fall back after 2 × prime; once it has been at speed, fall back after 0.5 s out of tolerance | The plan's fallback becomes permanently true after 2 s, which turns off the between-ball pause (the main accuracy gain) for the rest of the shot. |
+| 6 | Red alliance: target heading `+180°`; error = target − pose; `OpenLoopVoltage`; power and aim both from the hub center | Operator-relative target via `getOperatorForwardDirection()`, with the error in the field frame; `DriveRequestType.Velocity`; power from the hub **front-center tag**, aim at the hub center; 2°/3° feed hysteresis | The plan's error read about 180° on red (Fix 12 caveat). Open-loop control stalls 2–4° short, right at the 2° gate (Fix 15). `getAutoPower` was fitted to the front-center-tag distance. Hysteresis prevents feeder chatter at the edge. |
+| 1 | Snapshot the flash, reconcile, then enable the applies | Code written, but every `apply()` is behind `Constants.Motors.ApplyCodeConfigs = false` | Step 1.1 needs the robot. The plan says to keep the applies disabled until the snapshot exists. The code configs don't yet include motor inversion. |
+
+#### Things to know
+
+- **Fix 1 is OFF on purpose.** Do not set `ApplyCodeConfigs = true` until the Tuner X
+  snapshot is reconciled, including **inversion** for the shooter, indexer and roller.
+  Otherwise those motors reset to the default direction.
+- **Fix 5 rotation gate (35°):** if odometry heading is more than 35° wrong, all vision
+  corrections are rejected, translation included. This happens when teleop is enabled without
+  running auto and without `seedFieldCentric` facing downfield. Make sure the heading is right
+  at the start of practice sessions.
+- **Fix 5 in auto:** only multi-tag solves are accepted. Cameras that see one tag (e.g. LEFT at
+  many poses) contribute nothing during auto. That is intended.
+- **Fix 2 sim timings are indicative only.** `Shooter.simulationPeriodic()` is a stand-in model
+  (first-order, tau 0.3 s, 12 % dip per simulated ball), not tuned physics. If the real feeder
+  chatters, widen `Shooter.AT_SPEED_TOLERANCE_FLOOR_RPS` from 2.0 to 3.0.
+- **Driver controls changed:**
+  - **Driver-1 A** is now `AimAndShoot` (hold to aim, spin up and auto-feed). `TurnToHub` is
+    kept as a commented-out alternative binding.
+  - **Driver-1 LT** now feeds only when the flywheel is at speed (before: duty cycle > 10 %).
+  - Driver-2 X/B/Y remain the manual power fallback.
+- **Fix 10** is a driver cue only. Referees and HUB lights are ground truth. With no FMS data
+  (shop, matchTime −1) the hub always reads *active*.
+
+
+Implemented in the order the user asked for: 10, 2, 1, 5, 6. All uncommitted on `dcmp-beta-ma`.
+`./gradlew build` passes, with new unit tests `HubShiftTest` and `FeedGateTest`. The full
+opt-in sim suite `./gradlew test -PsimTests` passes (4 classes, ~4.4 min), with only the
+known Neutral-auto issue reported.
+
+**Fix 10: hub-active tracker + rumble.**
+- `frc.robot.util.HubShift.isOurHubActive(gsm, alliance, matchTime)` is a pure function, so
+  it can be unit-tested.
+- `Robot.setHubStatus()` runs in `teleopInit`/`teleopPeriodic`. It publishes
+  `Teleop/Our Hub Active` and `Teleop/Strategy` ("SHOOT" or "STOCKPILE / PASS"), and pulses
+  driver-1 rumble for 0.3 s on every flip. The rumble is turned off in `teleopExit` and
+  `disabledInit`.
+- `RobotContainer.setDriverRumble()` is the passthrough.
+- Unknown data (no game message, no alliance, matchTime −1) defaults to *active*.
+- It is a display cue only; it is not an interlock.
+- Sim, with Blue winning auto:
+
+  | Period | Transition | Shift 1 | Shift 2 | Endgame | Red, Shift 1 | No data |
+  |---|---|---|---|---|---|---|
+  | Our hub active | yes | no | yes | yes | yes | yes |
+
+  Rumble read 1.0 at the flip, 0 half a second later, and 1.0 again at the next flip.
+- Still open: the R704 bandwidth audit, a non-code pit task.
+
+**Fix 2: real flywheel velocity + at-speed feed gate.**
+- `Shooter` changes:
+  - tracks `upperSetpointRps`;
+  - `getUpperVelocity()` now returns `ShooterRight.getVelocity()` (it was `ShooterLeft.get() * 100`,
+    which is duty cycle, not velocity);
+  - new `getUpperSetpoint()` and `isUpperAtSpeed()` (5 % of setpoint, floor 2 RPS);
+  - new dashboard keys `Shooter/At Speed`, `Shooter/Setpoint (rps)` and
+    `Shooter/Measured Velocity (rps)`.
+- The driver-1 LT feed now requires `isUpperAtSpeed()`.
+- `PrimeAndShoot`/`PrimeAndShootFixed` feed through the new `frc.robot.util.FeedGate`.
+- **Deviation from the plan:** the plan's fallback (`timer > 2 × primeTime`) becomes
+  permanently true after 2 s, which turns off the between-ball pause for the rest of the shot.
+  `FeedGate` instead:
+  - never feeds before 0.5 × primeTime;
+  - feeds while the flywheel is at speed;
+  - falls back to feeding if the wheel has never been at speed after 2 × primeTime;
+  - once it has been at speed, falls back to feeding if it stays out of tolerance for more
+    than 0.5 s.
+- **Sim-only flywheel plant** in `Shooter.simulationPeriodic()`: first-order, tau 0.3 s, and a
+  12 % speed dip every 0.5 s while feeding. It lets the gate be tested. It is not a tuned
+  physics model, so the times below are indicative only.
+- Sim results:
+  - Driver-2 X (50 RPS) with LT held: at speed after 0.82 s, and the feeder paused 4 times in
+    3 s of shooting.
+  - `RightPrimeAndShoot` first feed: 0.80 s from a stopped wheel, and **0.51 s after an
+    AutoPrime pre-spin**. Before it was always a fixed 1.00 s. This is where Fix 3 pays off.
+  - Auto feeder start, before → after Fix 2: CenterShoot 2.60 → 2.11 s, LeftShoot 2.29 → 1.78,
+    LeftShootDepot 5.40 → 4.91, RightShoot 2.97 → 2.47, RightShootHuman 2.97 → 2.49.
+    Left/RightSingleSwipe now feed at 6.8 s, just before the auto ends (before: never).
+- **[HW-TEST]** On the robot:
+  - Watch `Shooter/At Speed`.
+  - If the feeder chatters, widen `Shooter.AT_SPEED_TOLERANCE_FLOOR_RPS` from 2.0 to 3.0.
+  - Confirm `getVelocity()` units match: if `SensorToMechanismRatio` ≠ 1 in flash, the
+    setpoint and the measured velocity are both in mechanism units, so they still agree.
+
+**Fix 1: apply motor configs from code (code side only, gated OFF).**
+- New `frc.robot.util.PhoenixUtil.tryUntilOk` (5 retries; reports errors to the DS).
+- New `Constants.Motors.ApplyCodeConfigs = false`. Shooter, IntakeArm and IntakeRoller call
+  `apply()` only when it is true. `Config/Shooter Code Configs Applied` shows its state.
+- Deliberate changes, as the plan specified:
+  - flywheel and indexer use **Coast**;
+  - arm uses Brake and has **soft limits enabled** [−0.05, 0.45];
+  - 40 A supply limit on the arm and roller;
+  - the roller now has a full `TalonFXConfiguration` (it was only an unapplied `Slot0Configs`);
+  - the stale `//TODO: DO NOT USE VALUES` comment is replaced.
+- **Why it stays OFF:** Step 1.1, the Tuner X flash snapshot, needs the robot. The code
+  configs do not yet include motor **inversion**, so turning the flag on now would reset the
+  shooter, indexer and roller to the default direction.
+- Sim check: with the flag temporarily set to `true`, boot was clean, there were no
+  "Config apply FAILED" messages, and `SimShooterIntakeTest` passed. The flag was then set
+  back to `false`.
+- Open: Steps 1.1, 1.2 (snapshot + reconcile, including inversion), then set the flag to
+  `true` and run the 1.5 HW-TEST.
+
+**Fix 5: vision in auto + filtering.**
+- Per-camera `longDistancePoseCount`; `filterPose` now takes the `Cameras` enum.
+- `maximumRotationDifferenceDeg` changed from 180 to 35.
+- `setMultiTagOnly()`: on in `autonomousInit`, off in `teleopInit`.
+- `autonomousPeriodic` now calls `updatePoseEstimation`. Fix 11 makes this safe.
+- **Two deviations, both found in sim and measured:**
+  1. **The plan's "reject the frame if ANY target is above the ambiguity threshold" rejected
+     almost every frame.**
+     - At 7 blue-side poses, multi-tag frames (4–11 tags) nearly always contained one tag
+       above 0.25. Teleop acceptance fell to about 0–6 per 60 samples per camera, from
+       about 0–59 before.
+     - Per-tag ambiguity measures single-tag planar-flip risk, which a multi-tag PnP solve
+       doesn't have.
+     - Revised rule:
+       - a single-tag solve is rejected if its best (lowest) ambiguity is ≥ 0.15;
+       - a multi-tag solve is rejected only if every tag is ≥ 0.25;
+       - both match the pre-fix behavior.
+     - The misleading `EstimatedRobotPose` rebuild was removed. It changed nothing, because
+       the pose and std devs always came from all targets.
+  2. **Multi-tag-only now checks the solve that was used**
+     (`strategy == MULTI_TAG_PNP_ON_COPROCESSOR`), not `targetsUsed.size() < 2`. With several
+     tags visible, the estimator can still fall back to a single-tag `LOWEST_AMBIGUITY` solve.
+- New dashboard key `Vision/<cam>/Multi-Tag Solve`.
+- A/B results (samples with an estimate that passed the filter, out of about 60):
+
+  | Pose (blue) | Before, teleop | After, teleop | Before, auto | After, auto |
+  |---|---|---|---|---|
+  | (3.0, 5.5, −30°) FRONT | 59/63 | 58/64 | 0 (vision off) | 58/63 |
+  | (3.0, 2.5, 30°) FRONT | 57/63 | 56/63 | 0 | 55/59 |
+  | (2.0, 4.0, 0°) FRONT / RIGHT | 34 / 17 | 33 / 19 | 0 / 0 | 33 / 27 |
+
+  Single-tag-only cameras (e.g. LEFT) are correctly rejected in auto ("MultiTagOnly: single tag").
+- **Watch item:** with the 35° rotation gate, vision is rejected whenever odometry heading is
+  more than 35° wrong. This happens if the robot is enabled in teleop without running auto and
+  without `seedFieldCentric` facing downfield. Vision cannot fix the heading either way,
+  because the heading std dev is 360°, but this gate now also blocks its **translation**
+  corrections.
+- **[HW-TEST]** as in Step 5.4: tape-measure the distance at the auto shot stops, and watch for
+  pose jumps mid-path.
+
+**Fix 6: AimAndShoot.**
+- New `commands/shooter/AimAndShoot`, which requires drivetrain, shooter and roller. Driver-1
+  **A** now runs it; `TurnToHub` stays in the code as a commented-out alternative binding.
+- Behavior: aims at the hub center while the driver keeps translation, sets flywheel power from
+  the distance to the hub front-center tag, and feeds the feeder (`TunableShots.feeder()`) and
+  roller (70) when aimed and `isUpperAtSpeed()`.
+- Deviations from the plan's draft:
+  - **operator-relative heading** via `getOperatorForwardDirection()`, with the error computed
+    in the field frame. This avoids the draft's ~180° error reading on red (the Fix 12 caveat);
+  - **`DriveRequestType.Velocity`**, because open-loop control stalls 2–4° short (Fix 15),
+    which is right at the 2° gate;
+  - the power distance uses the hub **front-center tag**, the same target the
+    `getAutoPower` fit was tuned with;
+  - feed hysteresis: start feeding at < 2°, keep feeding while < 3°.
+- Sim, starting 2.5 m from the hub facing 90° away:
+
+  | Alliance | Aimed after | Heading error | Ready (at speed) | Driver-2 A cancels | Releasing A stops the flywheel |
+  |---|---|---|---|---|---|
+  | Blue | 1.19 s | 0.60° | immediately after aim | yes | yes |
+  | Red | 1.14 s | 0.38° | immediately after aim | yes | yes |
+
+- Manual fallback is unchanged: driver-2 X/B/Y set power and driver-1 LT feeds.
+- **[HW-TEST]** Step 6.3: shoot from three positions, then check grouping and heading on red.
+
+**Test changes:**
+- New `SimAssistTest` (Fixes 10, 2, 5, 6).
+- `SimFixesTest` F13 now accepts `AimAndShoot` or `TurnToHub` as the command that takes over
+  on A.
+- `SimShooterIntakeTest` F8b samples the maximum feeder reference over a window, because the
+  feeder now pauses between balls.
 
 ### 2026-12-20 — DECISION PENDING: LeftNeutral / RightNeutral auto cancellation
 
@@ -1401,3 +1592,50 @@ P or add a minimum output.
   only the red-alliance stick translation changes (now matches the default drive).
 - Verified: `./gradlew build` ✔. **Pending:** sim with DS alliance = Red (hold RT, push
   forward → robot moves away from red DS) and the same check on the robot.
+
+---
+
+## TODO list (as of 2026-12-20 12:59 EST)
+
+Open work after the 2026-12-20 code-side pass. **[HW]** = needs the robot; **[TEAM]** = needs a
+team or mentor decision; **[PIT]** = non-code task at an event.
+
+**Robot validation of code-done fixes**
+- [ ] **[HW]** Fix 1: Tuner X flash snapshot of TalonFX 50–53, 40, 42 and CANcoder 41 →
+      `docs/motor-flash-snapshot-<date>.md` (Step 1.1).
+- [ ] **[HW]** Fix 1: reconcile the code configs with the snapshot, including per-motor
+      **inversion** (Step 1.2). Then set `ApplyCodeConfigs = true`, deploy, and confirm there
+      are no "Config apply FAILED" messages. Confirm the flywheel coasts and the arm soft
+      limits hold (Step 1.5).
+- [ ] **[HW]** Fix 2: confirm `Shooter/At Speed` behaves on the real flywheel, the feeder
+      pauses between balls, and grouping tightens. Tune the tolerance floor if it chatters.
+- [ ] **[HW]** Fix 3: confirm the flywheel is at speed when the feeder starts in a real auto.
+- [ ] **[HW]** Fix 4: check the arm and roller controls behave as before.
+- [ ] **[HW]** Fix 5: tape-measure `AutoPower/Distance to Target (m)` at the auto shot stops
+      (Left and Right). Watch for mid-path pose jumps; raise the translation std devs if needed.
+      If the pose is accurate, consider moving the Right autos back to pose-based `PrimeAndShoot`.
+- [ ] **[HW]** Fix 6: AimAndShoot from three field positions, on blue **and red**. Check
+      heading error, spin-up and volley. Confirm driver-2 A cancels it.
+- [ ] **[HW]** Fix 8: confirm `Preferences/Shots/*` appear and persist on the roboRIO.
+- [ ] **[HW]** Fixes 11–15: robot tests per their sections. Fix 14 (feedforwards) needs a
+      robot test to decide whether it helps.
+- [ ] **[HW]** Fix 10: feel the driver-1 rumble on a hub flip in a practice match with FMS or
+      the practice-mode timer.
+
+**Decisions / design**
+- [ ] **[TEAM]** LeftNeutral/RightNeutral auto cancellation: choose option A1 / A2 / B / C (see
+      the 2026-12-20 "DECISION PENDING" entry). Then remove them from `KNOWN_CANCELLED`.
+- [ ] **[TEAM]** Four autos run past 15 s in sim (RightShootHuman 21.3 s, LeftDoubleSwipe
+      18.8 s, RightDoubleSwipe 18.7 s, LeftShootDepot 15.4 s): shorten them, or confirm the
+      cut-off is intended.
+
+**Remaining original fixes**
+- [ ] **[PIT]** Fix 10: R704 bandwidth audit. Cap the PhotonVision stream resolution/FPS so the
+      total stays well under 7 Mbps.
+- [ ] Fix 7: beam-break sensing + shoot-until-empty. Blocked on the sensor hardware.
+- [ ] Fix 9: shoot-on-the-move (`ShotCalculator`). Stretch goal; needs real shot data for the LUT.
+
+**Housekeeping**
+- [ ] Commit `CLAUDE.md` (untracked) if the team wants it in the repo.
+- [ ] Push `dcmp-beta-ma` once the team is ready. It has not been pushed.
+

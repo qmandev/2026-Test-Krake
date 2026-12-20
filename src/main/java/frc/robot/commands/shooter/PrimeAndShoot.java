@@ -8,6 +8,7 @@ import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.Command;
 import frc.robot.subsystems.IntakeRoller;
 import frc.robot.subsystems.Shooter;
+import frc.robot.util.FeedGate;
 import frc.robot.util.TunableShots;
 
 public class PrimeAndShoot extends Command {
@@ -18,6 +19,7 @@ public class PrimeAndShoot extends Command {
     private double primeTime = 1.0;
     private double shootTime = 5.0;
     private final Timer timer = new Timer();
+    private FeedGate feedGate;
 
     public PrimeAndShoot(Shooter shooter, IntakeRoller intake, Supplier<Pose2d> robotPose, Supplier<Translation2d> targetTranslation, double primeTime, double shootTime) {
         this.shooter = shooter;
@@ -44,6 +46,8 @@ public class PrimeAndShoot extends Command {
         System.out.println("Prime And Shoot Command Initialized");
         timer.reset();
         timer.start();
+        feedGate = FeedGate.forPrimeTime(primeTime);
+        feedGate.reset(0);
         double distance = robotPose.get().getTranslation().getDistance(targetTranslation.get());
         shooter.autoPower(distance); // Initial spin-up
         intake.rollerIn(70);
@@ -54,9 +58,12 @@ public class PrimeAndShoot extends Command {
         double distance = robotPose.get().getTranslation().getDistance(targetTranslation.get());
         shooter.autoPower(distance); // Continuously update flywheel speed as distance changes
 
-        if (timer.get() > primeTime) {
-            // Flywheel is up to speed — engage the feeder
-            shooter.setLowerPower(TunableShots.feeder()); // Fix 8: was hard-coded 80
+        // Fix 2: feed only while the flywheel is at speed (pauses during between-ball dips),
+        // with fallbacks so an auto can't dead-stall — see FeedGate.
+        if (feedGate.shouldFeed(timer.get(), shooter.isUpperAtSpeed())) {
+            shooter.setLowerPower(TunableShots.feeder()); // Fix 8 tunable
+        } else {
+            shooter.stopLower();
         }
     }
 

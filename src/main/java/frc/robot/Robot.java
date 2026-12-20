@@ -15,6 +15,7 @@ import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
 import frc.firecontrol.FuelPhysicsSim;
 import frc.robot.subsystems.Vision;
+import frc.robot.util.HubShift;
 
 public class Robot extends TimedRobot {
     private Command m_autonomousCommand;
@@ -22,6 +23,12 @@ public class Robot extends TimedRobot {
 
 
     private final RobotContainer m_robotContainer;
+
+    // Fix 10: hub-active tracker state
+    private boolean lastHubActive = true;
+    private double rumbleEndTime = 0;
+    /** Length of the driver-1 rumble pulse on every hub active/inactive flip. */
+    private static final double HUB_FLIP_RUMBLE_SECONDS = 0.3;
 
     /* log and replay timestamp and joystick data */
     private final HootAutoReplay m_timeAndJoystickReplay = new HootAutoReplay()
@@ -43,6 +50,7 @@ public class Robot extends TimedRobot {
 
     @Override
     public void disabledInit() {
+        m_robotContainer.setDriverRumble(0);
         m_robotContainer.intakeArm.stopArm();
         m_robotContainer.shooter.stopUpper();
         m_robotContainer.shooter.stopLower();
@@ -63,6 +71,7 @@ public class Robot extends TimedRobot {
     public void autonomousInit() {
         SmartDashboard.putNumber("Auto Time", DriverStation.getMatchTime());
         m_robotContainer.drivetrain.seedFieldCentric();
+        m_robotContainer.vision.setMultiTagOnly(true);   // Fix 5: vision in auto, multi-tag only
 
         m_autonomousCommand = m_robotContainer.getAutonomousCommand();
 
@@ -73,7 +82,7 @@ public class Robot extends TimedRobot {
 
     @Override
     public void autonomousPeriodic() {
-        // m_robotContainer.vision.updatePoseEstimation(m_robotContainer.drivetrain);
+        m_robotContainer.vision.updatePoseEstimation(m_robotContainer.drivetrain);   // Fix 5
         SmartDashboard.putNumber("Auto Time", DriverStation.getMatchTime());
     }
 
@@ -85,7 +94,11 @@ public class Robot extends TimedRobot {
 
     @Override
     public void teleopInit() {
+        m_robotContainer.vision.setMultiTagOnly(false);   // Fix 5
+        lastHubActive = true;   // pre-shift default: both hubs active
+        rumbleEndTime = 0;
         setTeleopShifts();
+        setHubStatus();
         if (m_autonomousCommand != null) {
             CommandScheduler.getInstance().cancel(m_autonomousCommand);
         }
@@ -95,11 +108,14 @@ public class Robot extends TimedRobot {
     public void teleopPeriodic() {
         m_robotContainer.vision.updatePoseEstimation(m_robotContainer.drivetrain);
         setTeleopShifts();
+        setHubStatus();
         SmartDashboard.putNumber("Match Time", DriverStation.getMatchTime());
     }
 
     @Override
-    public void teleopExit() {}
+    public void teleopExit() {
+        m_robotContainer.setDriverRumble(0);
+    }
 
     @Override
     public void testInit() {
@@ -146,6 +162,22 @@ public class Robot extends TimedRobot {
     //     // );
     //     SmartDashboard.putData(field);
     // }
+
+    /** Publishes whether our hub is active this shift and pulses driver-1 rumble on every flip. */
+    public void setHubStatus() {
+        boolean ourHubActive = HubShift.isOurHubActive(
+            DriverStation.getGameSpecificMessage(), DriverStation.getAlliance(), DriverStation.getMatchTime());
+
+        SmartDashboard.putBoolean("Teleop/Our Hub Active", ourHubActive);
+        SmartDashboard.putString("Teleop/Strategy", ourHubActive ? "SHOOT" : "STOCKPILE / PASS");
+
+        double now = Timer.getFPGATimestamp();
+        if (ourHubActive != lastHubActive) {
+            rumbleEndTime = now + HUB_FLIP_RUMBLE_SECONDS;
+            lastHubActive = ourHubActive;
+        }
+        m_robotContainer.setDriverRumble(now < rumbleEndTime ? 1.0 : 0.0);
+    }
 
     public void setTeleopShifts(){
         String shift = "";

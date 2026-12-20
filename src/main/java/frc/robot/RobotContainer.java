@@ -29,6 +29,7 @@ import frc.firecontrol.FuelPhysicsSim;
 import frc.robot.commands.Shuffle;
 import frc.robot.commands.intake.ArmToSetpoint;
 import frc.robot.commands.intake.ArmUpAndDown;
+import frc.robot.commands.shooter.AimAndShoot;
 import frc.robot.commands.shooter.AutoPrime;
 import frc.robot.commands.shooter.PrimeAndShoot;
 import frc.robot.commands.shooter.PrimeAndShootFixed;
@@ -142,12 +143,18 @@ public class RobotContainer {
      
         // firstDriver.y().toggleOnTrue(new LogTargetDistance(vision));
 
-        // Left trigger = always turn to hub
-        firstDriver.a().whileTrue(new TurnToHub(drivetrain, 
-            () -> -firstDriver.getLeftY() * MaxSpeed, 
+        // A = hold-to-score (Fix 6): aim at the hub + pose-based flywheel + auto-feed when aimed
+        // and at speed. Manual fallback path is unchanged: driver-2 X/B/Y set power, driver-1 LT
+        // feeds, and TurnToHub stays available below (rebind it here to revert).
+        firstDriver.a().whileTrue(new AimAndShoot(drivetrain, shooter, intakeRoller,
+            () -> -firstDriver.getLeftY() * MaxSpeed,
             () -> -firstDriver.getLeftX() * MaxSpeed,
-            MaxSpeed,
-            MaxAngularRate));
+            MaxSpeed));
+        // firstDriver.a().whileTrue(new TurnToHub(drivetrain,
+        //     () -> -firstDriver.getLeftY() * MaxSpeed,
+        //     () -> -firstDriver.getLeftX() * MaxSpeed,
+        //     MaxSpeed,
+        //     MaxAngularRate));
 
         // Right trigger = intake facing right
 
@@ -199,7 +206,9 @@ public class RobotContainer {
         firstDriver.leftTrigger().whileTrue(
                 Commands.runEnd(
                     () -> {
-                        if (shooter.getUpperVelocity() > 10) {
+                        // Fix 2: feed only when the flywheel is truly at its setpoint
+                        // (was: duty cycle * 100 > 10, which wasn't velocity at all).
+                        if (shooter.isUpperAtSpeed()) {
                             shooter.setLowerPower(TunableShots.feeder());
                         } else {
                             shooter.stopLower();
@@ -267,6 +276,14 @@ public class RobotContainer {
         // secondDriver.povLeft().onTrue(new InstantCommand( () -> shooter.addTestSpeed(-0.01)));
         
         drivetrain.registerTelemetry(logger::telemeterize);
+    }
+
+    /**
+     * Rumble both driver-1 grips (Fix 10). value 0..1, 0 stops. A legal robot-to-driver cue
+     * over the DS/HID link — never an interlock.
+     */
+    public void setDriverRumble(double value) {
+        firstDriver.getHID().setRumble(edu.wpi.first.wpilibj.GenericHID.RumbleType.kBothRumble, value);
     }
 
     public Command getAutonomousCommand() {

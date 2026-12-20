@@ -9,10 +9,12 @@ import com.ctre.phoenix6.hardware.CANcoder;
 import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.signals.FeedbackSensorSourceValue;
 import com.ctre.phoenix6.signals.InvertedValue;
+import com.ctre.phoenix6.signals.NeutralModeValue;
 
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.Constants;
+import frc.robot.util.PhoenixUtil;
 
 /**
  * Intake arm: leader TalonFX + CANcoder, Motion Magic position control.
@@ -68,9 +70,11 @@ public class IntakeArm extends SubsystemBase {
         // Remember to power the robot on while the arm is up,
         // or the arm encoders will not work as intended.
         // armConfig.MotorOutput.Inverted = InvertedValue.Clockwise_Positive;
-        armConfig.SoftwareLimitSwitch.ForwardSoftLimitEnable = false;
+        // Fix 1: soft limits enabled (deliberate deviation from flash). Verify on the robot that
+        // the arm's full legal travel stays inside [Reverse, Forward] before a match.
+        armConfig.SoftwareLimitSwitch.ForwardSoftLimitEnable = true;
         armConfig.SoftwareLimitSwitch.ForwardSoftLimitThreshold = Constants.Arm.ForwardSoftLimitRotations;  // Straight up
-        armConfig.SoftwareLimitSwitch.ReverseSoftLimitEnable = false;
+        armConfig.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
         armConfig.SoftwareLimitSwitch.ReverseSoftLimitThreshold = Constants.Arm.ReverseSoftLimitRotations; // All the way down
         armConfig.Slot0.kP = 0.5;
         armConfig.Slot0.kI = 0.0;
@@ -90,6 +94,10 @@ public class IntakeArm extends SubsystemBase {
         armConfig.MotionMagic.MotionMagicCruiseVelocity = MM_DOWN_CRUISE_VEL;
         armConfig.MotionMagic.MotionMagicAcceleration = MM_DOWN_ACCEL;
         armConfig.MotorOutput.Inverted = InvertedValue.Clockwise_Positive;
+        armConfig.MotorOutput.NeutralMode = NeutralModeValue.Brake;   // arm holds position
+        // Fix 1: supply limit (brownout mitigation); reconcile with the flash snapshot.
+        armConfig.CurrentLimits.SupplyCurrentLimit = 40;
+        armConfig.CurrentLimits.SupplyCurrentLimitEnable = true;
 
         // Pre-build directional Motion Magic configs so we can swap quickly without touching other settings
         mmUp.MotionMagicCruiseVelocity = MM_UP_CRUISE_VEL;
@@ -98,7 +106,9 @@ public class IntakeArm extends SubsystemBase {
         mmDown.MotionMagicCruiseVelocity = MM_DOWN_CRUISE_VEL;
         mmDown.MotionMagicAcceleration = MM_DOWN_ACCEL;
 
-        // armLeaderMotor.getConfigurator().apply(armConfig);
+        if (Constants.Motors.ApplyCodeConfigs) {   // Fix 1 — see Constants.Motors.ApplyCodeConfigs
+            PhoenixUtil.tryUntilOk(() -> armLeaderMotor.getConfigurator().apply(armConfig), "IntakeArm");
+        }
         // armFollowerMotor.getConfigurator().apply(armConfig);
 
         // armFollowerMotor.setControl(new Follower(armLeaderMotor.getDeviceID(), MotorAlignmentValue.Opposed));

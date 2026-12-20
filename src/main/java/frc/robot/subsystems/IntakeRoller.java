@@ -1,13 +1,15 @@
 package frc.robot.subsystems;
 
-import com.ctre.phoenix6.configs.Slot0Configs;
+import com.ctre.phoenix6.configs.TalonFXConfiguration;
 import com.ctre.phoenix6.controls.DutyCycleOut;
 import com.ctre.phoenix6.controls.VelocityVoltage;
 import com.ctre.phoenix6.hardware.TalonFX;
+import com.ctre.phoenix6.signals.NeutralModeValue;
 
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.Constants;
+import frc.robot.util.PhoenixUtil;
 
 /**
  * Intake roller: one TalonFX, open-loop duty cycle.
@@ -30,10 +32,18 @@ public class IntakeRoller extends SubsystemBase {
         // ------------------------------------------------------------------
         // Roller configuration
         // ------------------------------------------------------------------
-        var rollerConfig = new Slot0Configs();
-        rollerConfig.kP = 0.1;
-        rollerConfig.kV = 0.1;
-        // rollerMotor.getConfigurator().apply(rollerConfig);
+        // Fix 1: full device description (was only Slot0, never applied). Reconcile with the
+        // Tuner X flash snapshot before enabling Constants.Motors.ApplyCodeConfigs — inversion
+        // and neutral mode below are placeholders until then.
+        var rollerConfig = new TalonFXConfiguration();
+        rollerConfig.Slot0.kP = 0.1;
+        rollerConfig.Slot0.kV = 0.1;
+        rollerConfig.MotorOutput.NeutralMode = NeutralModeValue.Coast;
+        rollerConfig.CurrentLimits.SupplyCurrentLimit = 40;     // brownout mitigation
+        rollerConfig.CurrentLimits.SupplyCurrentLimitEnable = true;
+        if (Constants.Motors.ApplyCodeConfigs) {
+            PhoenixUtil.tryUntilOk(() -> rollerMotor.getConfigurator().apply(rollerConfig), "IntakeRoller");
+        }
 
         SmartDashboard.putBoolean("Intake/Roller In", false);
         SmartDashboard.putBoolean("Intake/Roller Out", false);

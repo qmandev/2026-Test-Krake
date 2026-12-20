@@ -98,8 +98,10 @@ public class SimShooterIntakeTest extends SimHarness {
     Command fixed = onRobot(() -> { Command c = NamedCommands.getCommand("RightPrimeAndShoot"); CommandScheduler.getInstance().schedule(c); return c; });
     sleep(0.4);
     double flyFixed = flywheelRef();
-    sleep(1.0);                          // past primeTime = 1 s -> feeder on
-    double feedFixed = feederRef();
+    // Since Fix 2 the feeder pauses during between-ball dips, so take the max over a window
+    // instead of one instant.
+    double feedFixed = 0;
+    for (int i = 0; i < 75; i++) { feedFixed = Math.max(feedFixed, feederRef()); sleep(0.02); }
     onRobotRun(() -> CommandScheduler.getInstance().cancel(fixed));
     cancelShooter();
     out("F8b AutonomousRPS=52 -> RightPrimeAndShoot flywheelRef=%.1f rps (default 55), feederRef=%.1f rps (expect 90)", flyFixed, feedFixed);

@@ -6,6 +6,7 @@ import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.Command;
 import frc.robot.subsystems.IntakeRoller;
 import frc.robot.subsystems.Shooter;
+import frc.robot.util.FeedGate;
 import frc.robot.util.TunableShots;
 
 /**
@@ -23,6 +24,7 @@ public class PrimeAndShootFixed extends Command {
     private double primeTime = 1.0;
     private double shootTime = 5.0;
     private final Timer timer = new Timer();
+    private FeedGate feedGate;
 
     public PrimeAndShootFixed(Shooter shooter, IntakeRoller intake, DoubleSupplier rps, double primeTime, double shootTime) {
         this.shooter = shooter;
@@ -51,14 +53,20 @@ public class PrimeAndShootFixed extends Command {
         System.out.println("PrimeAndShootFixed Command Initialized at " + speed + " RPS");
         timer.reset();
         timer.start();
+        feedGate = FeedGate.forPrimeTime(primeTime);
+        feedGate.reset(0);
         shooter.setUpperPower(speed);
         // intake.rollerIn(30);
     }
 
     @Override
     public void execute() {
-        if (timer.get() > primeTime) {
-            shooter.setLowerPower(TunableShots.fixedFeeder()); // Fix 8: was hard-coded 90
+        // Fix 2: feed only while the flywheel is at speed (pauses during between-ball dips),
+        // with fallbacks so an auto can't dead-stall — see FeedGate.
+        if (feedGate.shouldFeed(timer.get(), shooter.isUpperAtSpeed())) {
+            shooter.setLowerPower(TunableShots.fixedFeeder()); // Fix 8 tunable
+        } else {
+            shooter.stopLower();
         }
     }
 

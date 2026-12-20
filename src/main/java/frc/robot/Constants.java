@@ -32,6 +32,17 @@ public final class Constants {
     public static final int IntakeArmCanCoder = 41;
     public static final int IntakeArmLeader = 42;
 
+    /**
+     * PerformanceFix Fix 1: when true, the shooter/intake subsystems apply their full
+     * TalonFXConfiguration from code at boot (overwriting motor-controller flash).
+     *
+     * <p><b>Keep false until</b> the Tuner X flash snapshot (Fix 1, Step 1.1) has been taken and
+     * the code configs reconciled with it (Step 1.2). In particular, motor <b>inversion</b> for
+     * the shooter/indexer/roller is NOT in the code configs yet: applying now would reset those
+     * motors to the default direction. Then set true and run the Fix 1 HW-TEST (Step 1.5).
+     */
+    public static final boolean ApplyCodeConfigs = false;
+
   }
 
   public static class Arm{

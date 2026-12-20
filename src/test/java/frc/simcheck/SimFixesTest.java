@@ -114,7 +114,7 @@ public class SimFixesTest extends SimHarness {
     boolean defaultRunning = onRobot(() -> CommandScheduler.getInstance().isScheduled(dt.getDefaultCommand()));
     sleep(2.0);
     double d0 = s13.getTranslation().getDistance(trench), d1 = pose().getTranslation().getDistance(trench);
-    btn(1, true); sleep(0.4); // A (TurnToHub) while LB still held
+    btn(1, true); sleep(0.4); // A (TurnToHub; AimAndShoot since Fix 6) while LB still held
     String curAfterA = onRobot(() -> dt.getCurrentCommand() == null ? "none" : dt.getCurrentCommand().getClass().getSimpleName());
     boolean dtpRunning = SmartDashboard.getBoolean("DriveToPoseNew/Running", false);
     btn(1, false); btn(5, false); sleep(0.5);
@@ -122,7 +122,7 @@ public class SimFixesTest extends SimHarness {
     out("F13 distanceToTrench %.2f -> %.2f m after 2.6 s", d0, d1);
     out("F13 afterA drivetrainCommand=%s DriveToPoseNewStillRunning=%b", curAfterA, dtpRunning);
     check("F13", cur.equals("DriveToPoseNew") && !defaultRunning && d1 < d0 - 0.5
-        && curAfterA.equals("TurnToHub") && !dtpRunning);
+        && (curAfterA.equals("TurnToHub") || curAfterA.equals("AimAndShoot")) && !dtpRunning);
 
     // ---------------- Fix 14: path tracking with feedforwards ----------------
     neutralSticks();

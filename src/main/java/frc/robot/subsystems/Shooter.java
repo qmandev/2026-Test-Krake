@@ -12,11 +12,20 @@ import edu.wpi.first.math.MathUtil;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.Constants;
+import frc.robot.util.PhoenixUtil;
 
 public class Shooter extends SubsystemBase {
     public TalonFX ShooterLeft, ShooterRight, IndexerLeft, IndexerRight;
     public double testSpeed = 0;
     private VelocityVoltage m_velocity = new VelocityVoltage(0);
+
+    /** Last commanded flywheel setpoint in RPS, 0 when stopped (Fix 2). */
+    private double upperSetpointRps = 0;
+    /** Last commanded feeder setpoint in RPS, 0 when stopped (sim model only). */
+    private double lowerSetpointRps = 0;
+    /** At-speed tolerance: 5 % of setpoint, never tighter than this many RPS. */
+    public static final double AT_SPEED_TOLERANCE_FLOOR_RPS = 2.0;
+    public static final double AT_SPEED_TOLERANCE_FRACTION = 0.05;
     
 
 
@@ -29,7 +38,10 @@ public class Shooter extends SubsystemBase {
         var upperConfig = new Slot0Configs();
         var lowerConfig = new Slot0Configs();
 
-        //TODO: DO NOT USE VALUES, USE FILE CONFIG INSTEAD
+        // Fix 1: complete device descriptions, applied only when Constants.Motors.ApplyCodeConfigs
+        // is true. Until then motor-controller flash is the source of truth; reconcile these
+        // values with the Tuner X snapshot (docs/motor-flash-snapshot-<date>.md) before enabling.
+        // Not yet included (unknown until the snapshot): per-motor Inverted settings.
 
         upperConfig.kP = 0.55;
         upperConfig.kV = 0.12;
@@ -44,17 +56,24 @@ public class Shooter extends SubsystemBase {
         upperMotorConfig.CurrentLimits.SupplyCurrentLimit = 80;
         upperMotorConfig.CurrentLimits.SupplyCurrentLimitEnable = true;
         upperMotorConfig.CurrentLimits.SupplyCurrentLowerLimit = 40;
-        upperMotorConfig.MotorOutput.NeutralMode = NeutralModeValue.Brake;
+        // Deliberate deviation from flash (Fix 1): Coast — braking a flywheel dumps its energy
+        // into the belt and motor.
+        upperMotorConfig.MotorOutput.NeutralMode = NeutralModeValue.Coast;
 
         var lowerMotorConfig = new TalonFXConfiguration();
         lowerMotorConfig.Slot0 = lowerConfig;
         lowerMotorConfig.OpenLoopRamps.DutyCycleOpenLoopRampPeriod = 0.25;
-        lowerMotorConfig.MotorOutput.NeutralMode = NeutralModeValue.Brake;
+        lowerMotorConfig.MotorOutput.NeutralMode = NeutralModeValue.Coast; // Fix 1: Coast, as above
 
-        // ShooterLeft.getConfigurator().apply(upperMotorConfig, 0.05);
-        // ShooterRight.getConfigurator().apply(upperMotorConfig, 0.05);
-        // IndexerLeft.getConfigurator().apply(lowerMotorConfig, 0.05);
-        // IndexerRight.getConfigurator().apply(lowerMotorConfig, 0.05);
+        if (Constants.Motors.ApplyCodeConfigs) {
+            // If left/right need different inversion (check the snapshot), clone the config per
+            // motor and set MotorOutput.Inverted per side. Followers must be set AFTER the applies.
+            PhoenixUtil.tryUntilOk(() -> ShooterLeft.getConfigurator().apply(upperMotorConfig), "ShooterLeft");
+            PhoenixUtil.tryUntilOk(() -> ShooterRight.getConfigurator().apply(upperMotorConfig), "ShooterRight");
+            PhoenixUtil.tryUntilOk(() -> IndexerLeft.getConfigurator().apply(lowerMotorConfig), "IndexerLeft");
+            PhoenixUtil.tryUntilOk(() -> IndexerRight.getConfigurator().apply(lowerMotorConfig), "IndexerRight");
+        }
+        SmartDashboard.putBoolean("Config/Shooter Code Configs Applied", Constants.Motors.ApplyCodeConfigs);
         // agitatorMotor = new TalonFX(Constants.Motors.Agitator);
 
         ShooterLeft.setControl(new StrictFollower(ShooterRight.getDeviceID()));
@@ -75,23 +94,27 @@ public class Shooter extends SubsystemBase {
 
    
     public void setLowerPower(double rps) {
+        lowerSetpointRps = rps;
         IndexerRight.setControl(m_velocity.withVelocity(rps));
         SmartDashboard.putBoolean("Shooter/Feeder", true);
     }
 
     public void stopLower() {
+        lowerSetpointRps = 0;
         IndexerRight.stopMotor();
         SmartDashboard.putBoolean("Shooter/Feeder", false);
     }
 
     // PID-based, better consistency
     public void setUpperPower(double rps) {
+        upperSetpointRps = rps;
         ShooterRight.setControl(m_velocity.withVelocity(rps));
         // ShooterRight.set(rps/100);
         SmartDashboard.putBoolean("Shooter/Flywheel", true);
     }
 
-    public void stopUpper() {   
+    public void stopUpper() {
+        upperSetpointRps = 0;
         ShooterRight.stopMotor();
         SmartDashboard.putBoolean("Shooter/Flywheel", false);
     }
@@ -121,8 +144,28 @@ public class Shooter extends SubsystemBase {
         return Math.min(100,rps);
     }
 
+    /**
+     * Measured flywheel velocity in rotations per second, from the leader motor (Fix 2).
+     * Previously returned {@code ShooterLeft.get() * 100}, which is duty cycle, not velocity.
+     */
     public double getUpperVelocity(){
-        return ShooterLeft.get() * 100;
+        return ShooterRight.getVelocity().getValueAsDouble();
+    }
+
+    /** Last commanded flywheel setpoint in RPS (0 when stopped). */
+    public double getUpperSetpoint() {
+        return upperSetpointRps;
+    }
+
+    /**
+     * True when a nonzero flywheel setpoint is commanded and the measured velocity is within
+     * tolerance of it: 5 % of setpoint, floor 2 RPS. If the feeder chatters on the robot, widen
+     * {@link #AT_SPEED_TOLERANCE_FLOOR_RPS} to 3.0.
+     */
+    public boolean isUpperAtSpeed() {
+        if (upperSetpointRps <= 0) return false;
+        double tol = Math.max(AT_SPEED_TOLERANCE_FLOOR_RPS, AT_SPEED_TOLERANCE_FRACTION * upperSetpointRps);
+        return Math.abs(getUpperVelocity() - upperSetpointRps) <= tol;
     }
 
     @Override
@@ -134,5 +177,39 @@ public class Shooter extends SubsystemBase {
         SmartDashboard.putNumber("Shooter/Flywheel Supply Current (A)", ShooterLeft.getSupplyCurrent().getValueAsDouble());
         SmartDashboard.putNumber("Shooter/Feeder Supply Current (A)", IndexerLeft.getSupplyCurrent().getValueAsDouble());
         SignalLogger.writeDouble("Shooter/UpperVelocityRPS", ShooterLeft.getVelocity().getValueAsDouble(), "rps");
+        SmartDashboard.putBoolean("Shooter/At Speed", isUpperAtSpeed());
+        SmartDashboard.putNumber("Shooter/Setpoint (rps)", upperSetpointRps);
+        SmartDashboard.putNumber("Shooter/Measured Velocity (rps)", getUpperVelocity());
+    }
+
+    // ------------------------------------------------------------------
+    // Simulation-only plant (Fix 2 testing). NOT a tuned physics model.
+    // ------------------------------------------------------------------
+    /** First-order spin-up time constant of the simulated flywheel/feeder. */
+    private static final double SIM_TAU_S = 0.3;
+    /** Each simulated ball drawn through the flywheel costs this fraction of its speed. */
+    private static final double SIM_BALL_SPEED_LOSS = 0.12;
+    /** Seconds between simulated balls while the feeder runs. */
+    private static final double SIM_BALL_INTERVAL_S = 0.5;
+    private double simFlywheelRps = 0, simFeederRps = 0, simFeedTimeS = 0;
+
+    @Override
+    public void simulationPeriodic() {
+        final double dt = 0.02;
+        simFlywheelRps += (upperSetpointRps - simFlywheelRps) * dt / SIM_TAU_S;
+        simFeederRps += (lowerSetpointRps - simFeederRps) * dt / SIM_TAU_S;
+        if (lowerSetpointRps > 0) {
+            simFeedTimeS += dt;
+            if (simFeedTimeS >= SIM_BALL_INTERVAL_S) {   // a ball passes: velocity dip
+                simFeedTimeS = 0;
+                simFlywheelRps *= (1.0 - SIM_BALL_SPEED_LOSS);
+            }
+        } else {
+            simFeedTimeS = 0;
+        }
+        ShooterRight.getSimState().setRotorVelocity(simFlywheelRps);
+        ShooterLeft.getSimState().setRotorVelocity(simFlywheelRps);
+        IndexerRight.getSimState().setRotorVelocity(simFeederRps);
+        IndexerLeft.getSimState().setRotorVelocity(simFeederRps);
     }
 }
