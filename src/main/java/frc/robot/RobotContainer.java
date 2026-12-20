@@ -39,15 +39,15 @@ import frc.robot.commands.vision.TagUtil;
 import frc.robot.commands.vision.TurnToHub;
 import frc.robot.generated.TunerConstants;
 import frc.robot.subsystems.CommandSwerveDrivetrain;
-import frc.robot.subsystems.Intake;
+import frc.robot.subsystems.IntakeArm;
+import frc.robot.subsystems.IntakeRoller;
 import frc.robot.subsystems.Shooter;
 import frc.robot.subsystems.Vision;
+import frc.robot.util.TunableShots;
 
 public class RobotContainer {
     private boolean enableDrive = true;
-    private double autonomousPower = 55;
-    private double trenchPower = 60;
-    private double swipePower = 65;
+    // Shot speeds live in TunableShots (Preferences/Shots/*, Fix 8) — no hard-coded powers here.
     private double MaxSpeed = TunerConstants.kSpeedAt12Volts.in(MetersPerSecond); // kSpeedAt12Volts desired top speed
     private double MaxAngularRate = RotationsPerSecond.of(0.75).in(RadiansPerSecond); // 3/4 of a rotation per second max angular velocity
 
@@ -66,7 +66,9 @@ public class RobotContainer {
 
     public final CommandSwerveDrivetrain drivetrain = TunerConstants.createDrivetrain();
     public final Shooter shooter = new Shooter();
-    public final Intake intake = new Intake();
+    // Fix 4: the former Intake is split so arm and roller can be required independently.
+    public final IntakeArm intakeArm = new IntakeArm();
+    public final IntakeRoller intakeRoller = new IntakeRoller();
     public final Vision vision = new Vision(drivetrain::getPose);
     
 
@@ -76,6 +78,7 @@ public class RobotContainer {
     // public  SendableChooser<Command> thirdChooser;
 
     public RobotContainer() {
+        TunableShots.init(); // publish Preferences/Shots/* at boot
         if(Utils.isSimulation()){
             // FuelPhysicsSim ballSim = new FuelPhysicsSim("Sim/Fuel");
             // ballSim.enable();
@@ -197,7 +200,7 @@ public class RobotContainer {
                 Commands.runEnd(
                     () -> {
                         if (shooter.getUpperVelocity() > 10) {
-                            shooter.setLowerPower(80);
+                            shooter.setLowerPower(TunableShots.feeder());
                         } else {
                             shooter.stopLower();
                         }
@@ -206,16 +209,16 @@ public class RobotContainer {
         );
 
         /* For Second Driver */
-    secondDriver.leftTrigger().onTrue(new InstantCommand(() -> intake.rollerIn(65)));
-    secondDriver.leftTrigger().onFalse(new InstantCommand(() -> intake.stopRoller()));
-    secondDriver.rightTrigger().onTrue(new InstantCommand(() -> intake.rollerOut(65)));
-    secondDriver.rightTrigger().onFalse(new InstantCommand(() -> intake.stopRoller()));
+    secondDriver.leftTrigger().onTrue(new InstantCommand(() -> intakeRoller.rollerIn(65)));
+    secondDriver.leftTrigger().onFalse(new InstantCommand(() -> intakeRoller.stopRoller()));
+    secondDriver.rightTrigger().onTrue(new InstantCommand(() -> intakeRoller.rollerOut(65)));
+    secondDriver.rightTrigger().onFalse(new InstantCommand(() -> intakeRoller.stopRoller()));
 
 
     // Hold left bumper to move arm up and down repeatedly for intaking multiple balls.
-    secondDriver.leftBumper().whileTrue(new ArmUpAndDown(intake));
+    secondDriver.leftBumper().whileTrue(new ArmUpAndDown(intakeArm));
     // Arm encoder resets on RB when arm is up
-    secondDriver.rightBumper().onTrue(new InstantCommand(() -> intake.setArmEncoderPosition(Constants.Arm.UpSetpointRotations)));
+    secondDriver.rightBumper().onTrue(new InstantCommand(() -> intakeArm.setArmEncoderPosition(Constants.Arm.UpSetpointRotations)));
 
         // secondDriver.rightTrigger().onTrue(new InstantCommand(() -> intake.armUp(0.2)));
         // secondDriver.rightTrigger().onFalse(new InstantCommand(() -> intake.stopArm()));
@@ -230,10 +233,10 @@ public class RobotContainer {
         );
 
         // Scoring power
-        secondDriver.x().onTrue(Commands.runOnce(() -> shooter.setUpperPower(50), shooter));
+        secondDriver.x().onTrue(Commands.runOnce(() -> shooter.setUpperPower(TunableShots.teleopScore()), shooter));
 
         // Neutral passing power
-        secondDriver.b().onTrue(Commands.runOnce(() -> shooter.setUpperPower(75), shooter));
+        secondDriver.b().onTrue(Commands.runOnce(() -> shooter.setUpperPower(TunableShots.teleopPass()), shooter));
 
         // Auto Power mode
         secondDriver.y().onTrue(autoPowerCommand);
@@ -245,16 +248,16 @@ public class RobotContainer {
         }, shooter));
 
         
-        secondDriver.povUp().whileTrue(new ArmToSetpoint(intake, Constants.Arm.UpSetpointRotations, Constants.Arm.PovUpToleranceRotations));
-        secondDriver.povDown().whileTrue(new ArmToSetpoint(intake, Constants.Arm.PovDownSetpointRotations, Constants.Arm.PovDownToleranceRotations));
+        secondDriver.povUp().whileTrue(new ArmToSetpoint(intakeArm, Constants.Arm.UpSetpointRotations, Constants.Arm.PovUpToleranceRotations));
+        secondDriver.povDown().whileTrue(new ArmToSetpoint(intakeArm, Constants.Arm.PovDownSetpointRotations, Constants.Arm.PovDownToleranceRotations));
 
         // secondDriver.povLeft().onTrue(new InstantCommand(() -> intake.resetArmPosition(true)));
         // secondDriver.povRight().onTrue(new InstantCommand(() -> intake.resetArmPosition(false)));
 
-        secondDriver.povLeft().onTrue(new InstantCommand(() -> intake.setArmPower(Constants.Arm.ManualPower)));
-        secondDriver.povLeft().onFalse(new InstantCommand(() -> intake.stopArm()));
-        secondDriver.povRight().onTrue(new InstantCommand(() -> intake.setArmPower(-Constants.Arm.ManualPower)));
-        secondDriver.povRight().onFalse(new InstantCommand(() -> intake.stopArm()));
+        secondDriver.povLeft().onTrue(new InstantCommand(() -> intakeArm.setArmPower(Constants.Arm.ManualPower)));
+        secondDriver.povLeft().onFalse(new InstantCommand(() -> intakeArm.stopArm()));
+        secondDriver.povRight().onTrue(new InstantCommand(() -> intakeArm.setArmPower(-Constants.Arm.ManualPower)));
+        secondDriver.povRight().onFalse(new InstantCommand(() -> intakeArm.stopArm()));
 
         // Quick back/forth jostle to shift balls forward in the hopper
         secondDriver.start().onTrue(new Shuffle(drivetrain));
@@ -294,22 +297,22 @@ public class RobotContainer {
             Commands.race(
                 new PrimeAndShoot(
                 shooter,
-                intake,
+                intakeRoller,
                 () -> drivetrain.getState().Pose,
                 TagUtil::getHubFrontCenterTagTranslation,
                 1,
                 3
             ),
-            Commands.waitSeconds(2.5).andThen(new ArmUpAndDown(intake))
+            Commands.waitSeconds(2.5).andThen(new ArmUpAndDown(intakeArm))
             )
         );
 
         new EventTrigger("TrigArmDown").onTrue(
-            new ArmToSetpoint(intake, Constants.Arm.DownSetpointRotations, Constants.Arm.DefaultToleranceRotations)
+            new ArmToSetpoint(intakeArm, Constants.Arm.DownSetpointRotations, Constants.Arm.DefaultToleranceRotations)
         );
 
         new EventTrigger("TrigRollerIn").onTrue(
-            Commands.runOnce(() -> intake.rollerIn(50))
+            Commands.runOnce(() -> intakeRoller.rollerIn(50))
         );
 
 
@@ -317,65 +320,61 @@ public class RobotContainer {
         // Prime the shooter while driving
         NamedCommands.registerCommand(
             "AutoPrime",
-            new AutoPrime(shooter, intake) // Make it long enough so keeps running until deadline group?
+            // Fix 3: also spins the flywheel to the autonomous shot speed while driving.
+            new AutoPrime(shooter, intakeRoller, TunableShots::autonomous) // Make it long enough so keeps running until deadline group?
         );
 
         // Generic Prime and Shoot.
         NamedCommands.registerCommand(
             "PrimeAndShoot",
-            new PrimeAndShoot(shooter, intake, () -> drivetrain.getState().Pose, TagUtil::getHubFrontCenterTagTranslation, 1, 4)
+            new PrimeAndShoot(shooter, intakeRoller, () -> drivetrain.getState().Pose, TagUtil::getHubFrontCenterTagTranslation, 1, 4)
         );
 
         NamedCommands.registerCommand(
             "PrimeAndShootAndArm", 
             Commands.race(
-                new PrimeAndShoot(shooter, intake, () -> drivetrain.getState().Pose, TagUtil::getHubFrontCenterTagTranslation, 1, 4),
-                Commands.waitSeconds(3.0).andThen(new ArmUpAndDown(intake))
+                new PrimeAndShoot(shooter, intakeRoller, () -> drivetrain.getState().Pose, TagUtil::getHubFrontCenterTagTranslation, 1, 4),
+                Commands.waitSeconds(3.0).andThen(new ArmUpAndDown(intakeArm))
             )
         );
 
 
         NamedCommands.registerCommand(
             "LeftPrimeAndShoot",
-            new PrimeAndShootFixed(shooter, intake, autonomousPower, 1, 10)
+            new PrimeAndShootFixed(shooter, intakeRoller, TunableShots::autonomous, 1, 10)
         );
 
         // For some reason right side need more power.
         // Could be due to inaccurate field, use PrimeAndShoot if things are not right
         NamedCommands.registerCommand(
             "RightPrimeAndShoot",
-            new PrimeAndShootFixed(shooter, intake, autonomousPower, 1, 4)
+            new PrimeAndShootFixed(shooter, intakeRoller, TunableShots::autonomous, 1, 4)
         );
 
         NamedCommands.registerCommand(
             "RightPrimeAndShootLong",
-            new PrimeAndShootFixed(shooter, intake, autonomousPower, 1, 7)
+            new PrimeAndShootFixed(shooter, intakeRoller, TunableShots::autonomous, 1, 7)
         );
 
         NamedCommands.registerCommand(
             "CenterPrimeAndShoot",
-            new PrimeAndShootFixed(shooter, intake, 54, 1, 10)
+            new PrimeAndShootFixed(shooter, intakeRoller, TunableShots::center, 1, 10)
         );
 
         NamedCommands.registerCommand(
             "TrenchPrimeAndShoot",
-            new PrimeAndShootFixed(shooter, intake, trenchPower, 1, 3)
+            new PrimeAndShootFixed(shooter, intakeRoller, TunableShots::trench, 1, 3)
         );
 
         NamedCommands.registerCommand(
             "SwipePrimeAndShoot",
-            new PrimeAndShootFixed(shooter, intake, swipePower, 1, 3)
-        );
-
-        NamedCommands.registerCommand(
-            "SwipePrimeAndShoot",
-            new PrimeAndShootFixed(shooter, intake, swipePower, 1, 3)
+            new PrimeAndShootFixed(shooter, intakeRoller, TunableShots::swipe, 1, 3)
         );
 
 
         NamedCommands.registerCommand(
             "ArmDown",
-            new ArmToSetpoint(intake, Constants.Arm.DownSetpointRotations, Constants.Arm.DefaultToleranceRotations)
+            new ArmToSetpoint(intakeArm, Constants.Arm.DownSetpointRotations, Constants.Arm.DefaultToleranceRotations)
         );
 
         NamedCommands.registerCommand(
@@ -385,7 +384,7 @@ public class RobotContainer {
 
         NamedCommands.registerCommand(
             "ArmUpAndDown", 
-            new ArmUpAndDown(intake));
+            new ArmUpAndDown(intakeArm));
     }
 
 }

@@ -43,7 +43,7 @@ public class Robot extends TimedRobot {
 
     @Override
     public void disabledInit() {
-        m_robotContainer.intake.stopArm();
+        m_robotContainer.intakeArm.stopArm();
         m_robotContainer.shooter.stopUpper();
         m_robotContainer.shooter.stopLower();
     }
@@ -79,7 +79,7 @@ public class Robot extends TimedRobot {
 
     @Override
     public void autonomousExit() {
-        m_robotContainer.intake.setArmPosition(Constants.Arm.DownSetpointRotations);
+        m_robotContainer.intakeArm.setArmPosition(Constants.Arm.DownSetpointRotations);
         m_robotContainer.vision.updatePoseEstimation(m_robotContainer.drivetrain);
     }
 

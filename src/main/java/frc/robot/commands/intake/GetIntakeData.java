@@ -2,13 +2,13 @@ package frc.robot.commands.intake;
 
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.Command;
-import frc.robot.subsystems.Intake;
+import frc.robot.subsystems.IntakeArm;
 
 public class GetIntakeData extends Command {
     private double rotation;
-    private Intake intake;
+    private IntakeArm intake;
 
-    public GetIntakeData(Intake intake) {
+    public GetIntakeData(IntakeArm intake) {
         this.intake = intake;
         // this.rotation = intake.getArmRotation();
     }

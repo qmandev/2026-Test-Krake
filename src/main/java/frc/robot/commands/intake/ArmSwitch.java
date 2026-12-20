@@ -3,10 +3,10 @@ package frc.robot.commands.intake;
 import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.Command;
 import frc.robot.Constants;
-import frc.robot.subsystems.Intake;
+import frc.robot.subsystems.IntakeArm;
 
 public class ArmSwitch extends Command {
-    private final Intake intake;
+    private final IntakeArm intake;
     private final boolean down;
     private double tolerance;
     private final Timer timer = new Timer();
@@ -19,14 +19,14 @@ public class ArmSwitch extends Command {
      * @param down   true -> 0.40 rotations, false -> 0.0 rotations
      * @param tolerance acceptable error in rotations
      */
-    public ArmSwitch(Intake intake, boolean down, double tolerance) {
+    public ArmSwitch(IntakeArm intake, boolean down, double tolerance) {
         this.intake = intake;
         this.down = down;
         this.tolerance = tolerance;
         addRequirements(intake);
     }
 
-    public ArmSwitch(Intake intake, boolean down) {
+    public ArmSwitch(IntakeArm intake, boolean down) {
         this(intake, down, Constants.Arm.DefaultToleranceRotations);
     }
 

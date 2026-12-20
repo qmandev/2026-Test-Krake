@@ -1,12 +1,10 @@
 package frc.robot.subsystems;
 
 import com.ctre.phoenix6.configs.MotionMagicConfigs;
-import com.ctre.phoenix6.configs.Slot0Configs;
 import com.ctre.phoenix6.configs.Slot1Configs;
 import com.ctre.phoenix6.configs.TalonFXConfiguration;
 import com.ctre.phoenix6.controls.DutyCycleOut;
 import com.ctre.phoenix6.controls.MotionMagicVoltage;
-import com.ctre.phoenix6.controls.VelocityVoltage;
 import com.ctre.phoenix6.hardware.CANcoder;
 import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.signals.FeedbackSensorSourceValue;
@@ -16,12 +14,18 @@ import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.Constants;
 
-public class Intake extends SubsystemBase {
+/**
+ * Intake arm: leader TalonFX + CANcoder, Motion Magic position control.
+ *
+ * <p>Split out of the former {@code Intake} subsystem (PerformanceFix Fix 4) so the arm and the
+ * roller can be required independently — e.g. a shoot command (shooter + roller) can race an
+ * arm-jiggle command (arm) without a requirement conflict. Behavior, CAN IDs and dashboard keys
+ * are unchanged from {@code Intake}.
+ */
+public class IntakeArm extends SubsystemBase {
 
-    public TalonFX rollerMotor, armLeaderMotor;
+    public TalonFX armLeaderMotor;
     public CANcoder ArmCanCoder;
-
-    private final VelocityVoltage m_velocity = new VelocityVoltage(0);
 
     // Reuse a single request object — just update the position each call
     private final MotionMagicVoltage motionMagicRequest = new MotionMagicVoltage(0)
@@ -42,8 +46,7 @@ public class Intake extends SubsystemBase {
      */
     private static final double ARM_GEAR_RATIO = Constants.Arm.GearRatio;
 
-    public Intake() {
-        rollerMotor = new TalonFX(Constants.Motors.IntakeRoller);
+    public IntakeArm() {
         ArmCanCoder = new CANcoder(Constants.Motors.IntakeArmCanCoder);
         armLeaderMotor = new TalonFX(Constants.Motors.IntakeArmLeader);
         // armFollowerMotor = new TalonFX(Constants.Motors.IntakeArmFollower);
@@ -53,13 +56,13 @@ public class Intake extends SubsystemBase {
         // ------------------------------------------------------------------
         var armConfig = new TalonFXConfiguration();
 
-    // Use remote CANcoder as feedback source for arm position control.
-    armConfig.Feedback.FeedbackRemoteSensorID = Constants.Motors.IntakeArmCanCoder;
-    armConfig.Feedback.FeedbackSensorSource = FeedbackSensorSourceValue.RemoteCANcoder;
-    // CANcoder is mounted on mechanism, so sensor->mechanism is 1:1.
-    armConfig.Feedback.SensorToMechanismRatio = 1.0;
-    // Rotor turns ARM_GEAR_RATIO times for one sensor turn.
-    armConfig.Feedback.RotorToSensorRatio = ARM_GEAR_RATIO;
+        // Use remote CANcoder as feedback source for arm position control.
+        armConfig.Feedback.FeedbackRemoteSensorID = Constants.Motors.IntakeArmCanCoder;
+        armConfig.Feedback.FeedbackSensorSource = FeedbackSensorSourceValue.RemoteCANcoder;
+        // CANcoder is mounted on mechanism, so sensor->mechanism is 1:1.
+        armConfig.Feedback.SensorToMechanismRatio = 1.0;
+        // Rotor turns ARM_GEAR_RATIO times for one sensor turn.
+        armConfig.Feedback.RotorToSensorRatio = ARM_GEAR_RATIO;
 
         // Software limits — prevent over-extension / over-retraction.
         // Remember to power the robot on while the arm is up,
@@ -100,17 +103,6 @@ public class Intake extends SubsystemBase {
 
         // armFollowerMotor.setControl(new Follower(armLeaderMotor.getDeviceID(), MotorAlignmentValue.Opposed));
 
-
-        // ------------------------------------------------------------------
-        // Roller configuration
-        // ------------------------------------------------------------------
-        var rollerConfig = new Slot0Configs();
-        rollerConfig.kP = 0.1;
-        rollerConfig.kV = 0.1;
-        // rollerMotor.getConfigurator().apply(rollerConfig);
-
-        SmartDashboard.putBoolean("Intake/Roller In", false);
-        SmartDashboard.putBoolean("Intake/Roller Out", false);
         SmartDashboard.putBoolean("Intake/Arm Moving Up", false);
         SmartDashboard.putBoolean("Intake/Arm Moving Down", false);
     }
@@ -129,7 +121,7 @@ public class Intake extends SubsystemBase {
         boolean movingUp = rotations > getArmPosition();
         int slotToUse = movingUp ? 0 : 1;
         SmartDashboard.putString("Intake/Arm MM Slot", movingUp ? "Up (Slot 0)" : "Down (Slot 1)");
-   
+
 
         // Pick Motion Magic constraints based on direction
         // Only reapply configs when direction changes to avoid CAN spam
@@ -216,31 +208,6 @@ public class Intake extends SubsystemBase {
     }
 
     // ------------------------------------------------------------------
-    // Roller control
-    // ------------------------------------------------------------------
-
-    public void rollerIn(double rps) {
-        rollerMotor.setControl(new DutyCycleOut(rps/100));
-        // rollerMotor.set(rps/100);
-        // rollerMotor.setControl(m_velocity.withVelocity(rps));
-        SmartDashboard.putBoolean("Intake/Roller In", true);
-        SmartDashboard.putBoolean("Intake/Roller Out", false);
-    }
-
-    public void rollerOut(double rps) {
-        rollerMotor.setControl(new DutyCycleOut(-rps/100));
-        // rollerMotor.setControl(m_velocity.withVelocity(-rps));
-        SmartDashboard.putBoolean("Intake/Roller In", false);
-        SmartDashboard.putBoolean("Intake/Roller Out", true);
-    }
-
-    public void stopRoller() {
-        rollerMotor.stopMotor();
-        SmartDashboard.putBoolean("Intake/Roller In", false);
-        SmartDashboard.putBoolean("Intake/Roller Out", false);
-    }
-
-    // ------------------------------------------------------------------
     // Periodic
     // ------------------------------------------------------------------
 
@@ -251,14 +218,10 @@ public class Intake extends SubsystemBase {
         SmartDashboard.putNumber("Intake/Arm CANcoder Absolute Position (rot)", ArmCanCoder.getAbsolutePosition().getValueAsDouble());
         SmartDashboard.putNumber("Intake/Arm CANcoder Velocity (rps)", ArmCanCoder.getVelocity().getValueAsDouble());
         SmartDashboard.putNumber("Intake/Arm Leader Velocity (rps)", armLeaderMotor.getVelocity().getValueAsDouble());
-        SmartDashboard.putNumber("Intake/Roller Power", rollerMotor.get());
-        SmartDashboard.putNumber("Intake/Roller Velocity (rps)", rollerMotor.getVelocity().getValueAsDouble());
         SmartDashboard.putNumber("Intake/Arm Power", armLeaderMotor.get());
         SmartDashboard.putNumber("Intake/Arm Leader Supply Current (A)", armLeaderMotor.getSupplyCurrent().getValueAsDouble());
-        SmartDashboard.putBoolean("Intake/Roller Overheating", rollerMotor.getFault_DeviceTemp().getValue());
         // SmartDashboard.putNumber("Intake/Arm Follower Supply Current (A)", armFollowerMotor.getSupplyCurrent().getValueAsDouble());
         // SmartDashboard.putNumber("Intake/Arm Follower Velocity (rps)", armFollowerMotor.getVelocity().getValueAsDouble());
         // SmartDashboard.putNumber("Intake/Arm Follower Position (rot)", armFollowerMotor.getPosition().getValueAsDouble());
-        SmartDashboard.putNumber("Intake/Roller Supply Current (A)", rollerMotor.getSupplyCurrent().getValueAsDouble());
     }
 }

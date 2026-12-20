@@ -251,7 +251,7 @@ pay full spin-up at every shooting stop.
 
 ### Steps
 
-- [ ] Add a speed field and constructor to `AutoPrime`:
+- [x] Add a speed field and constructor to `AutoPrime`:
 
   ```java
   private final double speedRps;
@@ -269,7 +269,7 @@ pay full spin-up at every shooting stop.
   will bind to it, a `double` will bind to the new one. The `timeOut` field is never used —
   **delete the `int timeOut` constructor and the `timeOut` field** to remove the ambiguity
   (verify no callers first: `grep -rn "new AutoPrime" src/`).
-- [ ] In `initialize()`, under `intake.rollerIn(70);`, add:
+- [x] In `initialize()`, under `intake.rollerIn(70);`, add:
 
   ```java
   if (speedRps > 0) {
@@ -277,10 +277,10 @@ pay full spin-up at every shooting stop.
   }
   ```
 
-- [ ] Deliberately do **not** stop the flywheel in `end()` — AutoPrime is raced against a
+- [x] Deliberately do **not** stop the flywheel in `end()` — AutoPrime is raced against a
       path; when the following `PrimeAndShoot*` starts it takes over an already-spinning
       wheel. Add a comment saying exactly that.
-- [ ] In `RobotContainer.configureAutoCommand()`, change the registration:
+- [x] In `RobotContainer.configureAutoCommand()`, change the registration:
 
   ```java
   NamedCommands.registerCommand(
@@ -290,7 +290,7 @@ pay full spin-up at every shooting stop.
   ```
 
   (`autonomousPower` is a `double` field = 55, so it binds to the new constructor.)
-- [ ] While in that method: **delete the duplicate second registration of
+- [x] While in that method: **delete the duplicate second registration of
       `"SwipePrimeAndShoot"`** (the identical block registered twice back-to-back).
 - [ ] Verify: `./gradlew build`; **[HW-TEST]** run one shooting auto and confirm the wheel
       is already spinning on arrival and total time-to-first-shot drops.
@@ -312,60 +312,60 @@ under `commands/intake/` and `commands/shooter/`.
 
 ### Step 4.1 — Split `Intake` into `IntakeArm` and `IntakeRoller`
 
-- [ ] Create `src/main/java/frc/robot/subsystems/IntakeArm.java`: move from `Intake.java`
+- [x] Create `src/main/java/frc/robot/subsystems/IntakeArm.java`: move from `Intake.java`
       everything arm-related — `armLeaderMotor`, `ArmCanCoder`, `motionMagicRequest`,
       `mmUp`/`mmDown` + MM constants, `ARM_GEAR_RATIO`, the arm config block from the
       constructor (including the Fix-1 apply), and methods `setArmPosition`,
       `getArmPosition`, `armAtSetpoint`, `stopArm`, `armUp`, `armDown`, `setArmPower`,
       `setArmEncoderPosition`, plus the arm-related `periodic()` dashboard lines.
-- [ ] Create `src/main/java/frc/robot/subsystems/IntakeRoller.java`: move `rollerMotor`,
+- [x] Create `src/main/java/frc/robot/subsystems/IntakeRoller.java`: move `rollerMotor`,
       the roller config block (with Fix-1 apply), `rollerIn`, `rollerOut`, `stopRoller`,
       and the roller `periodic()` dashboard lines.
-- [ ] Delete `Intake.java` once nothing references it.
-- [ ] Keep all method names, dashboard keys, CAN IDs, and behavior **identical** — this is
+- [x] Delete `Intake.java` once nothing references it.
+- [x] Keep all method names, dashboard keys, CAN IDs, and behavior **identical** — this is
       a mechanical move, not a redesign.
 
 ### Step 4.2 — Update every reference
 
 Run `grep -rn "Intake" src/main/java --include=*.java -l` and fix each file:
 
-- [ ] `RobotContainer.java`: replace `public final Intake intake = new Intake();` with
+- [x] `RobotContainer.java`: replace `public final Intake intake = new Intake();` with
       `public final IntakeArm intakeArm = new IntakeArm();` and
       `public final IntakeRoller intakeRoller = new IntakeRoller();`. Update every binding:
       roller calls (`rollerIn/rollerOut/stopRoller`, `TrigRollerIn`) → `intakeRoller`;
       arm calls (`ArmToSetpoint`, `ArmUpAndDown`, `setArmEncoderPosition`, `setArmPower`,
       `stopArm`) → `intakeArm`; `PrimeAndShoot*`/`AutoPrime` constructor args per Step 4.3.
-- [ ] `Robot.java`: `disabledInit` → `m_robotContainer.intakeArm.stopArm();`
+- [x] `Robot.java`: `disabledInit` → `m_robotContainer.intakeArm.stopArm();`
       `autonomousExit` → `m_robotContainer.intakeArm.setArmPosition(...)`.
-- [ ] `commands/intake/ArmToSetpoint.java`, `ArmUpAndDown.java`, `ArmSwitch.java`,
+- [x] `commands/intake/ArmToSetpoint.java`, `ArmUpAndDown.java`, `ArmSwitch.java`,
       `GetIntakeData.java`: change `Intake` → `IntakeArm` (`GetIntakeData` may touch both —
       read it and route each call to the right class).
-- [ ] `commands/shooter/PrimeAndShoot.java`, `PrimeAndShootFixed.java`, `AutoPrime.java`:
+- [x] `commands/shooter/PrimeAndShoot.java`, `PrimeAndShootFixed.java`, `AutoPrime.java`:
       change the `Intake` field/parameter to `IntakeRoller` (these commands only use
       `rollerIn`/`stopRoller`).
-- [ ] `commands/TestCommands.java`: update whatever it references.
+- [x] `commands/TestCommands.java`: update whatever it references.
 
 ### Step 4.3 — Add the requirements
 
-- [ ] `PrimeAndShoot`: in the main constructor add `addRequirements(shooter, roller);`
-- [ ] `PrimeAndShootFixed`: change existing `addRequirements(shooter, intake)` to
+- [x] `PrimeAndShoot`: in the main constructor add `addRequirements(shooter, roller);`
+- [x] `PrimeAndShootFixed`: change existing `addRequirements(shooter, intake)` to
       `addRequirements(shooter, roller);`
-- [ ] `AutoPrime`: add `addRequirements(roller);` — **not** `shooter`. Reason: `AutoPrime`
+- [x] `AutoPrime`: add `addRequirements(roller);` — **not** `shooter`. Reason: `AutoPrime`
       runs in parallel/race with paths while a subsequent shoot command may overlap during
       transitions; it sets the flywheel once in `initialize()` and never needs exclusive
       ownership. (If post-change testing shows flywheel command fights, revisit.)
-- [ ] `ArmUpAndDown`: add `addRequirements(intake);` (the `IntakeArm` parameter).
-- [ ] `ArmToSetpoint`: already has `addRequirements(intake)` — keep (now `IntakeArm`).
+- [x] `ArmUpAndDown`: add `addRequirements(intake);` (the `IntakeArm` parameter).
+- [x] `ArmToSetpoint`: already has `addRequirements(intake)` — keep (now `IntakeArm`).
 
 ### Step 4.4 — Verify the compositions still construct
 
-- [ ] `./gradlew build`.
-- [ ] `./gradlew simulateJava`: robot code must boot with **no
+- [x] `./gradlew build`.
+- [x] `./gradlew simulateJava`: robot code must boot with **no
       `IllegalArgumentException: ...cannot require the same subsystems`** in the console.
       Specifically exercise: select each auto in the chooser and enable autonomous in the
       sim GUI — every `Commands.race(...)` in `configureAutoCommand` constructs at bind
       time, but scheduling flushes out runtime conflicts.
-- [ ] Confirm the second-driver **A** (universal cancel, requires `shooter`) now interrupts
+- [x] Confirm the second-driver **A** (universal cancel, requires `shooter`) now interrupts
       a running `PrimeAndShoot` in sim (schedule via auto, press A → command's
       `end(interrupted=true)` print appears).
 
@@ -684,7 +684,7 @@ Shuffleboard/Elastic's NetworkTables view under `Preferences/`, read at command 
 
 ### Steps
 
-- [ ] Create `src/main/java/frc/robot/util/TunableShots.java`:
+- [x] Create `src/main/java/frc/robot/util/TunableShots.java`:
 
   ```java
   package frc.robot.util;
@@ -715,7 +715,7 @@ Shuffleboard/Elastic's NetworkTables view under `Preferences/`, read at command 
   }
   ```
 
-- [ ] **Read-at-start rule:** commands must read the value in `initialize()` (or in a
+- [x] **Read-at-start rule:** commands must read the value in `initialize()` (or in a
       `Supplier` evaluated at schedule time), never once at construction — NamedCommands are
       constructed at boot and would freeze the value. Concretely:
       - `PrimeAndShootFixed`: change the registrations in `configureAutoCommand` to pass a
@@ -726,9 +726,9 @@ Shuffleboard/Elastic's NetworkTables view under `Preferences/`, read at command 
       - Driver 2 X/B bindings: replace `50`/`75` with `TunableShots.teleopScore()` /
         `teleopPass()` inside the existing `runOnce` lambdas (lambdas run at press time —
         already correct).
-- [ ] Delete the now-unused fields `autonomousPower`, `trenchPower`, `swipePower` from
+- [x] Delete the now-unused fields `autonomousPower`, `trenchPower`, `swipePower` from
       `RobotContainer` **after** every use is migrated (`grep -n "Power" RobotContainer.java`).
-- [ ] Verify: `./gradlew simulateJava` → change `Preferences/Shots/TeleopScoreRPS` in the
+- [x] Verify: `./gradlew simulateJava` → change `Preferences/Shots/TeleopScoreRPS` in the
       sim NT viewer → press X → `Shooter/Setpoint (rps)` reflects the new value without redeploy.
 
 ---
@@ -959,12 +959,12 @@ while RT / Y / X is held.
 |-----|-------------|--------|
 | 1 | Motor configs applied in code | ☐ |
 | 2 | Real velocity + at-speed feed gate | ☐ |
-| 3 | AutoPrime spins flywheel; dup registration removed | ☐ |
-| 4 | IntakeArm/IntakeRoller split + requirements | ☐ |
+| 3 | AutoPrime spins flywheel; dup registration removed | ◐ sim ✔, HW timing test pending |
+| 4 | IntakeArm/IntakeRoller split + requirements | ◐ sim ✔, HW sanity pending |
 | 5 | Vision in auto + real filters | ☐ |
 | 6 | AimAndShoot supercommand | ☐ |
 | 7 | Beam break (flagged, HW-blocked) | ☐ |
-| 8 | Tunable shot constants | ☐ |
+| 8 | Tunable shot constants | ◐ sim ✔, verify Preferences on RIO |
 | 9 | Shoot-on-the-move (stretch) | ☐ |
 | 10 | Hub-active tracker + rumble cue + bandwidth audit | ☐ |
 | 11 | Stop re-fusing stale vision poses | ◐ sim ✔, HW test pending |
@@ -996,7 +996,92 @@ from robot code; it does not exercise the behavior.
 | 14 | PathPlanner feedforwards discarded | ◐ | ✔ 2026-12-19 | ✔ | ~ neutral | ☐ |
 | 15 | `HeadToAngle` stalls short, never finishes | ◐ | ✔ 2026-12-19 | ✔ | ✔ A/B | ☐ |
 | — | `Rotation2d` zero error from 4 `.path` files | ☑ | ✔ 2026-12-19 | ✔ | boot ✔ (no errors) | n/a |
-| 1–10 | Original plan (see above) | ☐ | — | — | — | — |
+| 3 | `AutoPrime` never spins the flywheel; duplicate `SwipePrimeAndShoot` | ◐ | ✔ 2026-12-19 | ✔ | ✔ A/B | ☐ |
+| 4 | `Intake` split into `IntakeArm`/`IntakeRoller` + requirements | ◐ | ✔ 2026-12-19 | ✔ | ✔ A/B | ☐ |
+| 8 | Shot speeds hard-coded (now `Preferences/Shots/*`) | ◐ | ✔ 2026-12-19 | ✔ | ✔ A/B | ☐ |
+| — | **NEW:** LeftNeutral/RightNeutral autos cancelled at 0.07 s by `TrigArmDown` | ☐ open — needs team decision | — | — | reproduced | ☐ |
+| — | **NEW:** 4 autos run past 15 s in sim | ☐ open — review paths | — | — | reproduced | ☐ |
+| 1, 2, 5–7, 9, 10 | Original plan (see above) | ☐ | — | — | — | — |
+
+### 2026-12-19 — Fixes 3, 4 & 8: AutoPrime, Intake split, tunable shot speeds
+
+**Code changes (uncommitted on `dcmp-beta-ma`):**
+
+- **Fix 3:** `AutoPrime(Shooter, IntakeRoller, DoubleSupplier speedRps)` sets the flywheel in
+  `initialize()` when the speed is > 0. It deliberately does not stop the flywheel in `end()`,
+  because the PrimeAndShoot* command that follows takes it over. It requires only the roller.
+  The unused `int timeOut` constructor is gone. `"AutoPrime"` is registered with
+  `TunableShots::autonomous` (55). The duplicate `"SwipePrimeAndShoot"` registration is deleted.
+- **Fix 4:** `Intake.java` is replaced by `IntakeArm` (arm TalonFX, CANcoder, Motion Magic) and
+  `IntakeRoller` (roller TalonFX). Method names, CAN IDs and `Intake/*` dashboard keys are
+  unchanged. `RobotContainer` now exposes `intakeArm` and `intakeRoller`.
+  - Requirements: `PrimeAndShoot` → (shooter, roller), new. `PrimeAndShootFixed` → (shooter,
+    roller). `AutoPrime` → (roller), new. `ArmUpAndDown` → (arm), new. `ArmToSetpoint` and
+    `ArmSwitch` → (arm), unchanged.
+  - `TestCommands.java` (from the plan) no longer exists, so there was nothing to update.
+- **Fix 8:** new `frc.robot.util.TunableShots` with WPILib Preferences under `Shots/`:
+  `AutonomousRPS` 55, `TrenchRPS` 60, `SwipeRPS` 65, `CenterRPS` 54, `TeleopScoreRPS` 50,
+  `TeleopPassRPS` 75, `FeederRPS` 80.
+  - **Deviation from the plan:** added `FixedFeederRPS` 90, because `PrimeAndShootFixed` fed at 90
+    while `PrimeAndShoot` and driver-1 LT fed at 80. One shared key would have changed one of them.
+  - Values are read when a command starts or a button is pressed (`PrimeAndShootFixed` takes a
+    `DoubleSupplier`). The hard-coded fields `autonomousPower`/`trenchPower`/`swipePower` and the
+    literal 54 are gone. Driver 2 X/B read `teleopScore()`/`teleopPass()`.
+  - Defaults apply only when a key is absent on the RIO. After the first boot, tune from the
+    dashboard, not by editing the defaults.
+  - The roller duty cycles (65/70/50) are not shot speeds and stay hard-coded.
+
+**Tests (opt-in, `./gradlew test -PsimTests`, ~3.7 min, each class in its own JVM):**
+
+- The sim tests now share `SimHarness`.
+- New `SimShooterIntakeTest` covers Fixes 3/4/8.
+- New `SimAutosTest` runs all 11 autos on blue.
+- `SimFixesTest` (Fixes 11–15) still passes after the refactor.
+
+A/B results for `SimShooterIntakeTest` (baseline = `40f69ed` + test files only):
+
+| Check | Before (`40f69ed`) | After | |
+|---|---|---|---|
+| F3: `AutoPrime` → flywheel reference | 0.0 rps, flag false | 55.0 rps | ✔ |
+| F4a: driver-2 A while `PrimeAndShoot` runs | keeps running | interrupted | ✔ |
+| F4b: driver-2 LB (ArmUpAndDown), then POV-up (ArmToSetpoint) | both ran at once | ArmUpAndDown interrupted by ArmToSetpoint | ✔ |
+| F8a: `TeleopScoreRPS`=47, then press X | 50.0 rps | 47.0 rps | ✔ |
+| F8b: `AutonomousRPS`=52, then `RightPrimeAndShoot` | 55.0 rps / feeder 90 | 52.0 rps / feeder 90 | ✔ |
+
+`SimAutosTest`: flywheel first commanded (s from auto start), before → after. There were no new
+cancellations, and no composition errors at boot.
+
+| Auto | End | Flywheel before → after | Feeder |
+|---|---|---|---|
+| CenterShoot | 6.6 s | 1.60 → **0.05** | 2.6 |
+| LeftShoot | 12.3 s | 1.29 → **0.03** | 2.3 |
+| LeftShootDepot | 15.4 s ⚠ | 4.41 → **0.03** | 5.4 |
+| RightShoot | 7.0 s | 1.96 → **0.03** | 3.0 |
+| RightShootHuman | 21.3 s ⚠ | 1.95 → **0.04** | 3.0 |
+| Left/RightDoubleSwipe | 18.8 / 18.6 s ⚠ | 5.9 → 5.9 (no AutoPrime) | 6.9 |
+| Left/RightSingleSwipe | 6.9 s | 5.9 → 5.9 (no AutoPrime) | never |
+| Left/RightNeutral | **cancelled 0.07 s** | — | never |
+
+The sim feeder time is not earlier, because `PrimeAndShootFixed` still waits a fixed `primeTime`.
+Turning the earlier flywheel start into an earlier first shot needs Fix 2 (an at-speed feed gate)
+or a shorter `primeTime`. **[HW-TEST]** Check the real flywheel is at speed when the feeder starts.
+
+**New findings (pre-existing, NOT fixed — need a team decision):**
+
+1. **LeftNeutral / RightNeutral are cancelled about 0.07 s after starting**, on both the old and
+   new code.
+   - Cause: their first path has a `TrigArmDown` event marker. That `EventTrigger` schedules
+     `ArmToSetpoint`, which requires the intake arm. The running `PathPlannerAuto` also requires
+     the arm, because those autos contain arm commands. WPILib therefore cancels the whole auto.
+   - Options: (a) replace the marker with a `NamedCommand` inside the path or auto, so the auto
+     owns it; (b) make the trigger's command not require the arm (it then fights any other arm
+     command); (c) restructure the auto so no arm-requiring command is in the composition.
+   - `SimAutosTest` lists these two autos as `KNOWN_CANCELLED`, so they report KNOWN ISSUE
+     instead of failing. Remove them from that list once they are fixed.
+2. **Four autos run past the 15 s autonomous period in sim:** LeftDoubleSwipe 18.8 s,
+   RightDoubleSwipe 18.6 s, RightShootHuman 21.3 s, LeftShootDepot 15.4 s. The real match
+   disables them at 15 s, so their last actions never happen. Shorten the paths or the
+   shoot/wait times, or confirm the cut-off is intended.
 
 ### 2026-12-19 — Fix 15: `HeadToAngle` settle shortfall
 

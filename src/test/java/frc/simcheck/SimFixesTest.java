@@ -1,13 +1,7 @@
 package frc.simcheck;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.TimeUnit;
-import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -19,18 +13,12 @@ import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.util.PathPlannerLogging;
 
 import edu.wpi.first.hal.AllianceStationID;
-import edu.wpi.first.hal.HAL;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.wpilibj.simulation.DriverStationSim;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
-import edu.wpi.first.wpilibj2.command.Commands;
-import frc.robot.Robot;
-import frc.robot.RobotContainer;
-import frc.robot.subsystems.CommandSwerveDrivetrain;
 import frc.robot.subsystems.Vision;
 
 /**
@@ -43,91 +31,21 @@ import frc.robot.subsystems.Vision;
  *
  * <p><b>Opt-in</b> (tagged {@code sim}; excluded from {@code ./gradlew build}/{@code test}):
  * <pre>./gradlew test -PsimTests</pre>
- * Takes ~75 s of real time. Close any running {@code simulateJava} / sim GUI first — they share
+ * Takes ~75 s of real time (plus SimAutosTest). Close any running {@code simulateJava} / sim GUI first — they share
  * the NetworkTables ports. Results and the A/B baseline are recorded in PerformanceFix.md
  * ("Bug-fix status log"). To get a baseline, run the same file on an older commit in a
  * {@code git worktree}.
  */
 @Tag("sim")
-public class SimFixesTest {
-  static final List<String> failures = new ArrayList<>();
-
-  static void check(String id, boolean ok) {
-    out("%s %s", id, ok ? "PASS" : "FAIL");
-    if (!ok) failures.add(id);
-  }
-
-  static final ConcurrentLinkedQueue<Runnable> Q = new ConcurrentLinkedQueue<>();
-  static CommandSwerveDrivetrain dt;
+public class SimFixesTest extends SimHarness {
   static final List<double[]> track = new ArrayList<>(); // [errMeters]
-
-  static <T> T onRobot(Supplier<T> s) throws Exception {
-    CompletableFuture<T> f = new CompletableFuture<>();
-    Q.add(() -> { try { f.complete(s.get()); } catch (Throwable t) { f.completeExceptionally(t); } });
-    return f.get(5, TimeUnit.SECONDS);
-  }
-  static void onRobotRun(Runnable r) throws Exception { onRobot(() -> { r.run(); return null; }); }
-  static void sleep(double s) throws InterruptedException { Thread.sleep((long) (s * 1000)); }
-  static void out(String fmt, Object... a) { System.err.println("RESULT " + String.format(Locale.US, fmt, a)); }
-
-  static void ds(boolean enabled, boolean auto, AllianceStationID st) {
-    DriverStationSim.setDsAttached(true);
-    DriverStationSim.setAllianceStationId(st);
-    DriverStationSim.setAutonomous(auto);
-    DriverStationSim.setTest(false);
-    DriverStationSim.setEnabled(enabled);
-    DriverStationSim.notifyNewData();
-  }
-  static void axis(int a, double v) { DriverStationSim.setJoystickAxis(0, a, v); DriverStationSim.notifyNewData(); }
-  static void btn(int b, boolean s) { DriverStationSim.setJoystickButton(0, b, s); DriverStationSim.notifyNewData(); }
-  static Pose2d pose() { return dt.getState().Pose; }
-  /** True if any listed camera reported a pose estimate at any point during the window. */
-  static boolean anyEstimateDuring(double seconds, String... cams) throws InterruptedException {
-    long end = System.nanoTime() + (long) (seconds * 1e9);
-    while (System.nanoTime() < end) {
-      for (String c : cams)
-        if (SmartDashboard.getBoolean("Vision/" + c + "/Pose Estimation Available", false)) return true;
-      Thread.sleep(5);
-    }
-    return false;
-  }
-  static void setPose(Pose2d p) throws Exception { onRobotRun(() -> dt.resetPose(p)); sleep(0.3); onRobotRun(() -> dt.resetPose(p)); sleep(0.2); }
-  static void neutralSticks() {
-    for (int a = 0; a < 6; a++) axis(a, 0);
-    for (int b = 1; b <= 10; b++) btn(b, false);
-  }
 
   @Test
   void simFixes() throws Exception {
-    HAL.initialize(500, 0);
-    for (int s = 0; s < 2; s++) {
-      DriverStationSim.setJoystickAxisCount(s, 6);
-      DriverStationSim.setJoystickButtonCount(s, 10);
-      DriverStationSim.setJoystickPOVCount(s, 1);
-      DriverStationSim.setJoystickPOV(s, 0, -1);
-      DriverStationSim.setJoystickIsXbox(s, true);
-    }
-    ds(false, false, AllianceStationID.Blue1);
-
-    Robot robot = new Robot();
-    Field f = Robot.class.getDeclaredField("m_robotContainer");
-    f.setAccessible(true);
-    RobotContainer rc = (RobotContainer) f.get(robot);
-    dt = rc.drivetrain;
-
-    final Pose2d[] target = new Pose2d[1];
     PathPlannerLogging.setLogTargetPoseCallback(t -> {
-      target[0] = t;
       synchronized (track) { track.add(new double[] { t.getTranslation().getDistance(dt.getState().Pose.getTranslation()) }); }
     });
-    CommandScheduler.getInstance().schedule(Commands.run(() -> {
-      Runnable r; while ((r = Q.poll()) != null) r.run();
-    }).ignoringDisable(true).withName("SimTestPump"));
-
-    Thread rt = new Thread(robot::startCompetition, "robot");
-    rt.setDaemon(true);
-    rt.start();
-    sleep(3.0);
+    boot();
 
     // ---------------- Fix 11: stale vision poses ----------------
     neutralSticks();
@@ -232,8 +150,7 @@ public class SimFixesTest {
       sleep(0.3);
     }
 
-    ds(false, false, AllianceStationID.Blue1); sleep(0.3);
-    robot.endCompetition();
+    shutdown();
     assertTrue(failures.isEmpty(), "Sim checks failed: " + failures);
   }
 }

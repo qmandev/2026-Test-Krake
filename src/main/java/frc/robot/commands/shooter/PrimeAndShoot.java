@@ -6,32 +6,36 @@ import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Translation2d;
 import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.Command;
-import frc.robot.subsystems.Intake;
+import frc.robot.subsystems.IntakeRoller;
 import frc.robot.subsystems.Shooter;
+import frc.robot.util.TunableShots;
 
 public class PrimeAndShoot extends Command {
     private final Shooter shooter;
-    private final Intake intake;
+    private final IntakeRoller intake;
     private final Supplier<Pose2d> robotPose;
     private final Supplier<Translation2d> targetTranslation;
     private double primeTime = 1.0;
     private double shootTime = 5.0;
     private final Timer timer = new Timer();
 
-    public PrimeAndShoot(Shooter shooter, Intake intake, Supplier<Pose2d> robotPose, Supplier<Translation2d> targetTranslation, double primeTime, double shootTime) {
+    public PrimeAndShoot(Shooter shooter, IntakeRoller intake, Supplier<Pose2d> robotPose, Supplier<Translation2d> targetTranslation, double primeTime, double shootTime) {
         this.shooter = shooter;
         this.intake = intake;
         this.robotPose = robotPose;
         this.targetTranslation = targetTranslation;
         this.primeTime = primeTime;
         this.shootTime = shootTime;
+        // Fix 4: own the flywheel/feeder and roller so the driver-2 cancel (A) can interrupt this
+        // command and concurrent commands can't fight over those motors.
+        addRequirements(shooter, intake);
     }
 
-    public PrimeAndShoot(Shooter shooter, Intake intake, Supplier<Pose2d> robotPose, Supplier<Translation2d> targetTranslation, double primeTime) {
+    public PrimeAndShoot(Shooter shooter, IntakeRoller intake, Supplier<Pose2d> robotPose, Supplier<Translation2d> targetTranslation, double primeTime) {
         this(shooter, intake, robotPose, targetTranslation, primeTime, 5.0);
     }
 
-    public PrimeAndShoot(Shooter shooter, Intake intake, Supplier<Pose2d> robotPose, Supplier<Translation2d> targetTranslation) {
+    public PrimeAndShoot(Shooter shooter, IntakeRoller intake, Supplier<Pose2d> robotPose, Supplier<Translation2d> targetTranslation) {
         this(shooter, intake, robotPose, targetTranslation, 1.0, 5.0);
     }
 
@@ -52,7 +56,7 @@ public class PrimeAndShoot extends Command {
 
         if (timer.get() > primeTime) {
             // Flywheel is up to speed — engage the feeder
-            shooter.setLowerPower(80);
+            shooter.setLowerPower(TunableShots.feeder()); // Fix 8: was hard-coded 80
         }
     }
 

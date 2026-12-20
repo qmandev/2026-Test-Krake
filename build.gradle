@@ -86,6 +86,7 @@ test {
     }
     systemProperty 'junit.jupiter.extensions.autodetection.enabled', 'true'
     if (project.hasProperty('simTests')) {
+        forkEvery = 1                   // each sim test class boots its own Robot: one per JVM
         outputs.upToDateWhen { false }  // always re-run when explicitly requested
         testLogging { showStandardStreams = true }  // print the RESULT lines
     }

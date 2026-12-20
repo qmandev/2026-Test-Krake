@@ -4,7 +4,7 @@ import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.Command;
 import frc.robot.Constants;
-import frc.robot.subsystems.Intake;
+import frc.robot.subsystems.IntakeArm;
 
 /**
  * Moves the intake arm to a target position (in mechanism rotations) using
@@ -15,7 +15,7 @@ import frc.robot.subsystems.Intake;
  */
 public class ArmToSetpoint extends Command {
 
-    private final Intake intake;
+    private final IntakeArm intake;
     private final double targetRotations;
     private final double tolerance;
     private final Timer timer = new Timer();
@@ -26,7 +26,7 @@ public class ArmToSetpoint extends Command {
      * @param targetRotations Target position in mechanism rotations.
      * @param tolerance       Acceptable error in mechanism rotations.
      */
-    public ArmToSetpoint(Intake intake, double targetRotations, double tolerance, double timeoutSeconds) {
+    public ArmToSetpoint(IntakeArm intake, double targetRotations, double tolerance, double timeoutSeconds) {
         this.intake = intake;
         this.targetRotations = targetRotations;
         this.tolerance = tolerance;
@@ -34,11 +34,11 @@ public class ArmToSetpoint extends Command {
         addRequirements(intake);
     }
 
-    public ArmToSetpoint(Intake intake, double targetRotations) {
+    public ArmToSetpoint(IntakeArm intake, double targetRotations) {
         this(intake, targetRotations, Constants.Arm.DefaultToleranceRotations);
     }
 
-    public ArmToSetpoint(Intake intake, double targetRotations, double tolerance) {
+    public ArmToSetpoint(IntakeArm intake, double targetRotations, double tolerance) {
     this(intake, targetRotations, tolerance, Constants.Arm.ArmToSetpointTimeoutSeconds);
     }
 
