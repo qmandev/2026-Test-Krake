@@ -1727,7 +1727,12 @@ checklist).
       2026-12-20 "DECISION PENDING" entry). Then remove them from `KNOWN_CANCELLED`.
 - [ ] **[TEAM]** Four autos run past 15 s in sim (RightShootHuman 21.3 s, LeftDoubleSwipe
       18.8 s, RightDoubleSwipe 18.7 s, LeftShootDepot 15.4 s): shorten them, or confirm the
-      cut-off is intended. A per-auto time breakdown can be prepared from the sim.
+      cut-off is intended. **Time breakdown ready:** `docs/auto-time-breakdown-2026-12-20.md`.
+      Findings:
+      - the DoubleSwipe second shot fires at about 17.9 s, so it never happens in a match;
+      - RightShootHuman's second volley gets only about 0.8 s of feeding;
+      - LeftShootDepot is fine;
+      - on the robot, `ArmDown` running in parallel can delay step 1 by up to 3 s.
 
 **Remaining original fixes**
 - [ ] **[PIT]** Fix 10: R704 bandwidth audit. Cap the PhotonVision stream resolution/FPS so the
